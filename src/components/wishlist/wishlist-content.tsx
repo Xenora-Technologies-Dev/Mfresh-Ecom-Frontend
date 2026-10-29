@@ -13,6 +13,7 @@ import { ShareWishlistModal } from "@/components/wishlist/share-wishlist-modal";
 import { shareWishlistExternally } from "@/lib/wishlist-share";
 import type { Product } from "@/types";
 import { cn } from "@/lib/utils";
+import { ErrorState } from "@/components/shared/error-state";
 
 function EmptyBlock({ message }: { message: string }) {
   return (
@@ -24,25 +25,35 @@ function EmptyBlock({ message }: { message: string }) {
 
 export function WishlistContent() {
   const favoriteIds = useFavoritesStore((s) => s.favorites);
-  const { toggleFavorite, isFavorite, clearFavorites } = useFavoritesStore();
+  const { toggleFavorite, isFavorite, clearFavorites, prune } = useFavoritesStore();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void getProductsByIds(favoriteIds).then((items) => {
-      if (!cancelled) {
+    setLoadError(null);
+    getProductsByIds(favoriteIds)
+      .then((items) => {
+        if (cancelled) return;
         setProducts(items);
-        setLoading(false);
-      }
-    });
+        // Drop ids for products that were removed, so the badge is right (F30).
+        prune(items.map((p) => p.id));
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [favoriteIds]);
+  }, [favoriteIds, prune, attempt]);
 
   const handleExternalShare = async () => {
     if (!products.length) {
@@ -117,7 +128,13 @@ export function WishlistContent() {
 
       <section className="mb-10">
         <h2 className="mb-4 text-lg font-bold text-dark-gray">Products</h2>
-        {loading ? (
+        {loadError ? (
+          <ErrorState
+            title="We couldn't load your wishlist"
+            error={loadError}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : loading ? (
           <EmptyBlock message="Loading your wishlist..." />
         ) : products.length === 0 ? (
           <EmptyBlock message="No Products Wishlisted" />

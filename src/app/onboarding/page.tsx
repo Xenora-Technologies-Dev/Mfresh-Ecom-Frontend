@@ -10,7 +10,14 @@ import { CountrySelect } from "@/components/auth/country-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getDashboardPath, parsePortalRole, type SignupPortalRole } from "@/lib/auth/roles";
+import {
+  getDashboardPath,
+  parsePortalRole,
+  resolvePortalState,
+  type SignupPortalRole,
+} from "@/lib/auth/roles";
+import { AdminNotice } from "@/components/auth/admin-notice";
+import { TimedLoader } from "@/components/shared/timed-loader";
 import { completeOnboarding } from "./_actions";
 
 export default function OnboardingPage() {
@@ -21,9 +28,14 @@ export default function OnboardingPage() {
   const unsafe = (user?.unsafeMetadata ?? {}) as Record<string, unknown>;
   const publicMeta = (user?.publicMetadata ?? {}) as Record<string, unknown>;
 
+  const state = resolvePortalState(isLoaded, isSignedIn, publicMeta);
+  // A role set server-side (by an admin) is fixed; otherwise the visitor picks.
+  const lockedRole =
+    state.kind === "needs-onboarding" ? state.role : null;
+
   const initialRole =
+    lockedRole ||
     parsePortalRole(unsafe.portalRole) ||
-    parsePortalRole(publicMeta.portalRole) ||
     "buyer";
 
   const [portalRole, setPortalRole] = useState<SignupPortalRole>(
@@ -42,22 +54,17 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
   const [autoRunning, setAutoRunning] = useState(false);
 
-  const alreadyComplete = publicMeta.onboardingComplete === true;
-  // Operations admins don't onboard on the storefront — bounce them to ops.
-  const isAdminAccount =
-    publicMeta.portalRole === "admin" || unsafe.portalRole === "admin";
+  const alreadyComplete = state.kind === "ready";
+  const isAdminAccount = state.kind === "admin";
+  const readyRole = state.kind === "ready" ? state.role : null;
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || !user) return;
-    if (isAdminAccount) {
-      window.location.href = getDashboardPath("admin");
+    if (state.kind === "guest") {
+      router.replace(`/login?redirect_url=${encodeURIComponent("/onboarding")}`);
       return;
     }
-    if (alreadyComplete) {
-      const role = parsePortalRole(publicMeta.portalRole) ?? "buyer";
-      router.replace(getDashboardPath(role));
-    }
-  }, [alreadyComplete, isAdminAccount, isLoaded, isSignedIn, publicMeta.portalRole, router, user]);
+    if (readyRole) router.replace(getDashboardPath(readyRole));
+  }, [readyRole, router, state.kind]);
 
   // Auto-finalize when signup already collected org details.
   useEffect(() => {
@@ -70,7 +77,9 @@ export default function OnboardingPage() {
       unsafe.organizationName.trim() &&
       typeof unsafe.country === "string" &&
       unsafe.country.trim() &&
-      parsePortalRole(unsafe.portalRole);
+      (lockedRole ||
+        unsafe.portalRole === "buyer" ||
+        unsafe.portalRole === "seller");
 
     if (!hasPrefill) return;
 
@@ -84,7 +93,7 @@ export default function OnboardingPage() {
         "whatsapp",
         typeof unsafe.whatsapp === "string" ? unsafe.whatsapp : "",
       );
-      formData.set("portalRole", String(unsafe.portalRole));
+      formData.set("portalRole", String(lockedRole ?? unsafe.portalRole));
 
       const res = await completeOnboarding(formData);
       if (!res.ok) {
@@ -98,7 +107,7 @@ export default function OnboardingPage() {
       if (res.organizationId && setActive) {
         await setActive({ organization: res.organizationId });
       }
-      router.replace(getDashboardPath(res.portalRole));
+      if (res.portalRole !== "admin") router.replace(getDashboardPath(res.portalRole));
     };
 
     void run();
@@ -109,6 +118,7 @@ export default function OnboardingPage() {
     isLoaded,
     isSignedIn,
     loading,
+    lockedRole,
     orgsLoaded,
     router,
     setActive,
@@ -143,15 +153,20 @@ export default function OnboardingPage() {
     if (res.organizationId && setActive) {
       await setActive({ organization: res.organizationId });
     }
-    router.replace(getDashboardPath(res.portalRole));
+    if (res.portalRole !== "admin") router.replace(getDashboardPath(res.portalRole));
   };
 
-  if (!isLoaded || !isSignedIn || isAdminAccount) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    );
+  if (isAdminAccount) {
+    return <AdminNotice email={user?.primaryEmailAddress?.emailAddress} />;
+  }
+  if (state.kind === "loading") {
+    return <TimedLoader label="Loading your account…" />;
+  }
+  if (state.kind === "guest") {
+    return <TimedLoader label="Redirecting to sign in…" allowSignOut={false} />;
+  }
+  if (alreadyComplete) {
+    return <TimedLoader label="Opening your dashboard…" />;
   }
 
   return (
@@ -220,7 +235,15 @@ export default function OnboardingPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2 text-xs text-muted">
+              {lockedRole ? (
+                <p className="text-xs text-muted">
+                  Account type:{" "}
+                  <span className="font-semibold text-primary">
+                    {lockedRole === "seller" ? "Seller" : "Buyer"}
+                  </span>
+                </p>
+              ) : (
+              <div className="flex gap-2 text-xs text-muted" role="radiogroup" aria-label="Account type">
                 <button
                   type="button"
                   className={portalRole === "buyer" ? "font-semibold text-primary" : ""}
@@ -237,6 +260,7 @@ export default function OnboardingPage() {
                   Seller
                 </button>
               </div>
+              )}
 
               {error && (
                 <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

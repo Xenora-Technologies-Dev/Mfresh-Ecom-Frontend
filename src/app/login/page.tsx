@@ -1,39 +1,48 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { SignIn, useUser } from "@clerk/nextjs";
 import { AuthBrandPanel } from "@/components/auth/auth-brand-panel";
-import { getDashboardPath, parsePortalRole } from "@/lib/auth/roles";
-
-function isOnboardingComplete(value: unknown): boolean {
-  return value === true || value === "true";
-}
+import { AdminNotice } from "@/components/auth/admin-notice";
+import { getDashboardPath, resolvePortalState } from "@/lib/auth/roles";
+import { safeRedirectPath } from "@/lib/auth/redirect";
 
 export default function LoginPage() {
-  const router = useRouter();
-  const { isLoaded, isSignedIn, user } = useUser();
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
+  );
+}
 
-  const meta = (user?.publicMetadata ?? {}) as Record<string, unknown>;
-  const role = parsePortalRole(meta.portalRole);
-  const onboarded = isOnboardingComplete(meta.onboardingComplete);
-  const isAdmin = role === "admin";
+function LoginContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { isLoaded, isSignedIn, user } = useUser();
+  // Return the visitor to where they were (journey F28).
+  const returnTo = safeRedirectPath(searchParams.get("redirect_url"));
+
+  const state = resolvePortalState(
+    isLoaded,
+    isSignedIn,
+    (user?.publicMetadata ?? null) as Record<string, unknown> | null,
+  );
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn) return;
-    if (isAdmin) return;
-    if (!onboarded) {
+    if (state.kind === "needs-onboarding") {
       router.replace("/onboarding");
-      return;
+    } else if (state.kind === "ready") {
+      router.replace(returnTo ?? getDashboardPath(state.role));
     }
-    if (role) {
-      router.replace(getDashboardPath(role));
-    }
-  }, [isAdmin, isLoaded, isSignedIn, onboarded, role, router]);
+  }, [returnTo, router, state]);
 
-  const showAdminNotice = isLoaded && isSignedIn && isAdmin;
+  const showAdminNotice = state.kind === "admin";
+  if (showAdminNotice) {
+    return <AdminNotice email={user?.primaryEmailAddress?.emailAddress} />;
+  }
 
   return (
     <div className="flex min-h-screen">
@@ -54,25 +63,14 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {showAdminNotice ? (
-            <div className="rounded-xl border border-border bg-white p-6 text-center shadow-sm">
-              <p className="text-sm text-dark-gray">
-                This account is an operations admin account. Please use the operations portal to
-                sign in.
-              </p>
-              <Link
-                href={process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3007/login"}
-                className="mt-4 inline-flex items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white hover:bg-primary/90"
-              >
-                Go to operations portal
-              </Link>
-            </div>
+          {state.kind === "ready" || state.kind === "needs-onboarding" ? (
+            <p className="text-sm text-muted">Signed in. Redirecting…</p>
           ) : (
             <SignIn
               routing="hash"
               signUpUrl="/sign-up"
-              forceRedirectUrl="/"
-              fallbackRedirectUrl="/"
+              forceRedirectUrl={returnTo ?? "/login"}
+              fallbackRedirectUrl={returnTo ?? "/login"}
               appearance={{
                 elements: {
                   rootBox: "w-full",

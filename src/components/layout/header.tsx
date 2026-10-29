@@ -12,7 +12,7 @@ import { CurrencySwitcher } from "@/components/shared/currency-switcher";
 import { LoginModal, useLoginModalStore } from "@/components/auth/login-modal";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { NAV_LINKS } from "@/lib/constants";
-import { getDashboardPath, parsePortalRole } from "@/lib/auth/roles";
+import { getDashboardPath, getOpsPortalUrl, resolvePortalState } from "@/lib/auth/roles";
 import { useFavoritesStore } from "@/store/favorites-store";
 import { useCartStore } from "@/store/cart-store";
 import { cn } from "@/lib/utils";
@@ -41,10 +41,28 @@ export function Header() {
   const cartCount = useCartStore((s) => s.items.length);
   const openCartDrawer = useCartStore((s) => s.openDrawer);
 
-  const publicMeta = (user?.publicMetadata ?? {}) as Record<string, unknown>;
-  const portalRole = parsePortalRole(publicMeta.portalRole) ?? "buyer";
-  const dashboardPath = getDashboardPath(portalRole);
-  const signedIn = isLoaded && isSignedIn;
+  const portal = resolvePortalState(
+    isLoaded,
+    isSignedIn,
+    (user?.publicMetadata ?? null) as Record<string, unknown> | null,
+  );
+  const signedIn = Boolean(isLoaded && isSignedIn);
+  // Only show sign-in / register CTAs once Clerk confirms a guest (F10).
+  const isGuest = portal.kind === "guest";
+  const dashboardPath =
+    portal.kind === "ready"
+      ? getDashboardPath(portal.role)
+      : portal.kind === "admin"
+        ? getOpsPortalUrl()
+        : "/onboarding";
+  const dashboardLabel =
+    portal.kind === "admin"
+      ? "Operations"
+      : portal.kind === "needs-onboarding"
+        ? "Finish setup"
+        : "Dashboard";
+  // Cart is for buyers only (F18/F19).
+  const showCart = portal.kind === "ready" && portal.role === "buyer";
 
   useEffect(() => {
     setMobileOpen(false);
@@ -80,7 +98,7 @@ export function Header() {
               )}
             </Link>
 
-            {signedIn && (
+            {showCart && (
               <button
                 type="button"
                 onClick={openCartDrawer}
@@ -104,11 +122,11 @@ export function Header() {
                   href={dashboardPath}
                   className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-secondary px-4 text-sm font-semibold text-white transition-colors hover:bg-secondary-dark lg:px-5"
                 >
-                  Dashboard
+                  {dashboardLabel}
                 </Link>
                 <UserButton />
               </>
-            ) : (
+            ) : !isGuest ? null : (
               <>
                 <button
                   type="button"
@@ -166,7 +184,7 @@ export function Header() {
                 </Link>
               ))}
             </div>
-            {!signedIn && (
+            {isGuest && (
               <div className="ml-1 hidden shrink-0 items-center gap-2 border-l border-border pl-3 md:flex lg:hidden">
                 <Link
                   href="/sign-up?role=buyer"
@@ -215,7 +233,7 @@ export function Header() {
                       </span>
                     )}
                   </Link>
-                  {signedIn && (
+                  {showCart && (
                     <button
                       type="button"
                       onClick={openCartDrawer}
@@ -240,10 +258,10 @@ export function Header() {
                       href={dashboardPath}
                       className="flex-1 text-sm font-semibold text-secondary hover:underline"
                     >
-                      Go to Dashboard
+                      {portal.kind === "ready" ? "Go to Dashboard" : dashboardLabel}
                     </Link>
                   </div>
-                ) : (
+                ) : !isGuest ? null : (
                   <>
                     <button
                       type="button"

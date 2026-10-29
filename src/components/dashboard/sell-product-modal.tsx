@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CountrySelect } from "@/components/auth/country-select";
-import { uploadImage, storageUrl } from "@/lib/api/client";
+import { apiErrorMessage, uploadImage, storageUrl } from "@/lib/api/client";
 import { createSellerListing } from "@/lib/api/orders";
 import type { PortalUser } from "@/lib/auth/roles";
 
@@ -18,7 +18,6 @@ interface SellProductModalProps {
   open: boolean;
   onClose: () => void;
   user: PortalUser;
-  clerkUserId: string;
   onCreated?: () => void;
 }
 
@@ -26,7 +25,6 @@ export function SellProductModal({
   open,
   onClose,
   user,
-  clerkUserId,
   onCreated,
 }: SellProductModalProps) {
   const [productName, setProductName] = useState("");
@@ -59,8 +57,8 @@ export function SellProductModal({
       const result = await uploadImage(file, "DISPLAY", true);
       setImagePath(result.urls.display);
       setImagePreview(storageUrl(result.urls.display));
-    } catch {
-      toast.error("Image upload failed. Please try again.");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Image upload failed. Please try again."));
     } finally {
       setUploading(false);
     }
@@ -72,11 +70,24 @@ export function SellProductModal({
       toast.error("Product name is required.");
       return;
     }
+    const moqNum = moq.trim() ? Number(moq) : undefined;
+    const priceNum = price.trim() ? Number(price) : undefined;
+    if (moqNum !== undefined && (!Number.isInteger(moqNum) || moqNum < 1)) {
+      toast.error("MOQ must be a whole number of at least 1.");
+      return;
+    }
+    if (priceNum !== undefined && (!Number.isFinite(priceNum) || priceNum < 0)) {
+      toast.error("Price must be a positive number.");
+      return;
+    }
+    if (uploading) {
+      toast.error("Please wait for the image upload to finish.");
+      return;
+    }
 
     setSubmitting(true);
     try {
       await createSellerListing({
-        clerkUserId,
         userName: user.name,
         userEmail: user.email,
         userPhone: user.whatsapp,
@@ -86,16 +97,16 @@ export function SellProductModal({
         productDescription: description.trim() || undefined,
         productOrigin: origin.trim() || undefined,
         productImage: imagePath || undefined,
-        productMoq: moq ? Number(moq) : undefined,
-        productMoqUnit: moq ? moqUnit : undefined,
-        productPrice: price ? Number(price) : undefined,
+        productMoq: moqNum,
+        productMoqUnit: moqNum !== undefined ? moqUnit : undefined,
+        productPrice: priceNum,
       });
       toast.success("Listing submitted for verification.");
       reset();
       onCreated?.();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not submit listing.");
+      toast.error(apiErrorMessage(err, "Could not submit listing."));
     } finally {
       setSubmitting(false);
     }

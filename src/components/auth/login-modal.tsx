@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import { create } from "zustand";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
-import { SignIn } from "@clerk/nextjs";
+import { SignIn, useAuth } from "@clerk/nextjs";
 
 interface LoginModalState {
   open: boolean;
@@ -20,8 +22,21 @@ export const useLoginModalStore = create<LoginModalState>((set) => ({
 export function LoginModal() {
   const open = useLoginModalStore((s) => s.open);
   const closeModal = useLoginModalStore((s) => s.closeModal);
+  const pathname = usePathname();
+  const { isSignedIn } = useAuth();
+
+  useEffect(() => {
+    if (open && isSignedIn) closeModal();
+  }, [closeModal, isSignedIn, open]);
 
   if (!open) return null;
+
+  // Stay on the current page after signing in (journey F28). Search params are
+  // read at click time to avoid a Suspense boundary for useSearchParams.
+  const here =
+    typeof window !== "undefined"
+      ? `${window.location.pathname}${window.location.search}`
+      : pathname || "/";
 
   return (
     <div className="fixed inset-0 z-[135] flex items-center justify-center p-4">
@@ -55,7 +70,8 @@ export function LoginModal() {
           <SignIn
             routing="hash"
             signUpUrl="/sign-up"
-            fallbackRedirectUrl="/"
+            forceRedirectUrl={here}
+            fallbackRedirectUrl={here}
             appearance={{
               elements: {
                 rootBox: "w-full",

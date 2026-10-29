@@ -2,20 +2,56 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { useAuth } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/shared/price-display";
-import { PLACEHOLDER_IMAGE } from "@/lib/api/client";
+import { apiErrorMessage, PLACEHOLDER_IMAGE } from "@/lib/api/client";
 import { createBuyerOrder } from "@/lib/api/orders";
 import { useStorefrontUser } from "@/hooks/use-storefront-user";
-import { useCartStore } from "@/store/cart-store";
+import { minQuantityOf, useCartStore, type CartItem } from "@/store/cart-store";
+import { getOpsPortalUrl } from "@/lib/auth/roles";
+
+/** One total per currency; mixed carts are never summed together (F21). */
+function totalsByCurrency(items: CartItem[]): Array<{ currency: string; total: number }> {
+  const map = new Map<string, number>();
+  for (const item of items) {
+    const currency = (item.currency || "USD").toUpperCase();
+    map.set(currency, (map.get(currency) ?? 0) + item.price * item.quantity);
+  }
+  return [...map.entries()].map(([currency, total]) => ({ currency, total }));
+}
+
+/** Free typing; the MOQ clamp is applied on blur/Enter, not per keystroke. */
+function QuantityInput({ item, onCommit }: { item: CartItem; onCommit: (q: number) => void }) {
+  const [draft, setDraft] = useState(String(item.quantity));
+  const commit = () => {
+    const n = Number(draft);
+    const next = Number.isFinite(n) ? Math.max(minQuantityOf(item), Math.floor(n)) : item.quantity;
+    setDraft(String(next));
+    if (next !== item.quantity) onCommit(next);
+  };
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={minQuantityOf(item)}
+      aria-label={`Quantity for ${item.name}`}
+      className="w-14 border-x border-border bg-transparent text-center text-xs font-semibold tabular-nums outline-none [appearance:textfield]"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+    />
+  );
+}
 
 export function CartDrawer() {
-  const { userId } = useAuth();
-  const { user } = useStorefrontUser();
+  const { user, portal } = useStorefrontUser();
   const drawerOpen = useCartStore((s) => s.drawerOpen);
   const closeDrawer = useCartStore((s) => s.closeDrawer);
   const items = useCartStore((s) => s.items);
@@ -24,26 +60,36 @@ export function CartDrawer() {
   const clear = useCartStore((s) => s.clear);
   const setLastOrderNumber = useCartStore((s) => s.setLastOrderNumber);
   const lastOrderNumber = useCartStore((s) => s.lastOrderNumber);
+  const getPendingKey = useCartStore((s) => s.getPendingKey);
 
   const [submitting, setSubmitting] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
 
-  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const totals = totalsByCurrency(items);
+  const canSend = portal.kind === "ready" && portal.role === "buyer" && Boolean(user);
 
   const handleOrder = async () => {
     if (!items.length) {
       toast.error("Your cart is empty.");
       return;
     }
-    if (!userId || !user) {
-      toast.error("Please sign in and complete your profile to send an enquiry.");
+    if (!canSend || !user) {
+      toast.error(
+        portal.kind === "needs-onboarding"
+          ? "Please finish setting up your account to send an enquiry."
+          : portal.kind === "ready" && portal.role === "seller"
+            ? "Enquiries are sent from a buyer account."
+            : "Please sign in as a buyer to send an enquiry.",
+      );
       return;
     }
+    if (submitting) return;
 
     setSubmitting(true);
     try {
       const res = await createBuyerOrder({
-        clerkUserId: userId,
+        // Same key on retry/double click until a send succeeds (F41).
+        idempotencyKey: getPendingKey(),
         userName: user.name,
         userEmail: user.email,
         userPhone: user.whatsapp,
@@ -55,9 +101,6 @@ export function CartDrawer() {
           productSlug: item.slug,
           productImage: item.image,
           quantity: item.quantity,
-          price: item.price,
-          currency: item.currency,
-          moqUnit: item.moqUnit,
         })),
       });
       setLastOrderNumber(res.orderNumber);
@@ -65,9 +108,7 @@ export function CartDrawer() {
       closeDrawer();
       setSuccessOpen(true);
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not send enquiry. Please try again.",
-      );
+      toast.error(apiErrorMessage(err, "Could not send enquiry. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -146,6 +187,11 @@ export function CartDrawer() {
                               <PriceDisplay price={item.price} storedCurrency={item.currency} />{" "}
                               / {item.moqUnit}
                             </p>
+                            {minQuantityOf(item) > 1 && (
+                              <p className="text-[11px] text-muted">
+                                Min. order {minQuantityOf(item)} {item.moqUnit}
+                              </p>
+                            )}
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <div className="inline-flex items-center rounded-lg border border-border">
@@ -153,14 +199,16 @@ export function CartDrawer() {
                                 type="button"
                                 aria-label="Decrease quantity"
                                 className="flex h-7 w-7 items-center justify-center text-dark-gray hover:bg-light-gray disabled:opacity-40"
-                                disabled={item.quantity <= 1}
+                                disabled={item.quantity <= minQuantityOf(item)}
                                 onClick={() => updateQuantity(item.productId, item.quantity - 1)}
                               >
                                 <Minus className="h-3.5 w-3.5" />
                               </button>
-                              <span className="min-w-[2rem] text-center text-xs font-semibold tabular-nums">
-                                {item.quantity}
-                              </span>
+                              <QuantityInput
+                                key={item.quantity}
+                                item={item}
+                                onCommit={(q) => updateQuantity(item.productId, q)}
+                              />
                               <button
                                 type="button"
                                 aria-label="Increase quantity"
@@ -188,12 +236,50 @@ export function CartDrawer() {
 
               {items.length > 0 && (
                 <div className="border-t border-border px-5 py-4">
-                  <div className="mb-3 flex items-center justify-between text-sm">
-                    <span className="font-medium text-muted">Indicative total</span>
-                    <span className="text-base font-bold text-dark-gray">
-                      <PriceDisplay price={total} storedCurrency={items[0]?.currency ?? "USD"} />
+                  <div className="mb-3 flex items-start justify-between text-sm">
+                    <span className="font-medium text-muted">
+                      Indicative total{totals.length > 1 ? "s" : ""}
+                    </span>
+                    <span
+                      className="flex flex-col items-end text-base font-bold text-dark-gray"
+                      data-testid="cart-totals"
+                    >
+                      {totals.map((t) => (
+                        <span key={t.currency}>
+                          <PriceDisplay price={t.total} storedCurrency={t.currency} />
+                        </span>
+                      ))}
                     </span>
                   </div>
+                  {totals.length > 1 && (
+                    <p className="mb-3 text-xs text-muted">
+                      Items are priced in different currencies, so totals are shown per currency.
+                    </p>
+                  )}
+                  {portal.kind === "needs-onboarding" && (
+                    <p className="mb-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                      Finish setting up your account to send this enquiry.{" "}
+                      <Link href="/onboarding" onClick={closeDrawer} className="font-semibold underline">
+                        Complete setup
+                      </Link>
+                    </p>
+                  )}
+                  {portal.kind === "ready" && portal.role === "seller" && (
+                    <p className="mb-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                      You are signed in as a seller. Enquiries are sent from a buyer account.{" "}
+                      <Link href="/sign-up?role=buyer" onClick={closeDrawer} className="font-semibold underline">
+                        Request buyer access
+                      </Link>
+                    </p>
+                  )}
+                  {portal.kind === "admin" && (
+                    <p className="mb-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                      Operations accounts can&apos;t send enquiries.{" "}
+                      <a href={getOpsPortalUrl()} className="font-semibold underline">
+                        Open operations portal
+                      </a>
+                    </p>
+                  )}
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -203,7 +289,12 @@ export function CartDrawer() {
                     >
                       Cancel
                     </Button>
-                    <Button className="flex-1" onClick={handleOrder} disabled={submitting}>
+                    <Button
+                      className="flex-1"
+                      onClick={handleOrder}
+                      disabled={submitting || !canSend}
+                      data-testid="send-enquiry"
+                    >
                       {submitting ? "Sending enquiry…" : "Send enquiry"}
                     </Button>
                   </div>
@@ -242,12 +333,21 @@ export function CartDrawer() {
             {lastOrderNumber && (
               <p className="mt-2 text-sm text-muted">
                 Enquiry number:{" "}
-                <span className="font-semibold text-dark-gray">{lastOrderNumber}</span>
+                <span data-testid="enquiry-number" className="font-semibold text-dark-gray">{lastOrderNumber}</span>
               </p>
             )}
-            <Button className="mt-5 w-full" onClick={() => setSuccessOpen(false)}>
-              Continue browsing
-            </Button>
+            <div className="mt-5 flex flex-col gap-2">
+              <Link
+                href="/buyer/enquiries"
+                onClick={() => setSuccessOpen(false)}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary/90"
+              >
+                View my enquiries
+              </Link>
+              <Button variant="outline" className="w-full" onClick={() => setSuccessOpen(false)}>
+                Continue browsing
+              </Button>
+            </div>
           </motion.div>
         </div>
       )}

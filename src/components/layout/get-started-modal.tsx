@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "@clerk/nextjs";
 import { PackageSearch, Truck, X, ArrowRight } from "lucide-react";
 import { DEFAULT_LOGO_PATH } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -47,21 +48,25 @@ const ROLE_COPY: Record<
 export function GetStartedModal() {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role>("buyer");
+  const { isLoaded, isSignedIn } = useAuth();
+  // Only for confirmed guests: signed-in buyers, sellers and admins must never
+  // be pushed into sign-up/onboarding from here (journey F04/F10).
+  const isGuest = Boolean(isLoaded && !isSignedIn);
 
   useEffect(() => {
-    if (shownThisPageLoad) return;
+    if (!isGuest || shownThisPageLoad) return;
     const t = setTimeout(() => {
       shownThisPageLoad = true;
       setOpen(true);
     }, 600);
     return () => clearTimeout(t);
-  }, []);
+  }, [isGuest]);
 
   const dismiss = () => setOpen(false);
   const copy = ROLE_COPY[role];
   const Icon = copy.Icon;
 
-  if (!open) return null;
+  if (!open || !isGuest) return null;
 
   return (
     <div
@@ -69,6 +74,7 @@ export function GetStartedModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="get-started-title"
+      data-testid="get-started-modal"
     >
       <button
         type="button"

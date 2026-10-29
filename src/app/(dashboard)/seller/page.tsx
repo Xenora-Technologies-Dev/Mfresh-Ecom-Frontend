@@ -8,6 +8,7 @@ import { useStorefrontUser } from "@/hooks/use-storefront-user";
 import { listOrders } from "@/lib/api/orders";
 import { SellProductModal } from "@/components/dashboard/sell-product-modal";
 import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/shared/error-state";
 
 function formatDate(value: string): string {
   try {
@@ -31,16 +32,16 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function SellerDashboardPage() {
-  const { userId } = useAuth();
+  const { userId, isLoaded, isSignedIn } = useAuth();
   const { user } = useStorefrontUser();
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ["seller-listings", userId],
-    queryFn: () =>
-      listOrders({ clerkUserId: userId ?? "", kind: "SELLER_LISTING", limit: 50 }),
-    enabled: Boolean(userId),
+    // Scoped to the signed-in seller by the API.
+    queryFn: () => listOrders({ kind: "SELLER_LISTING", limit: 50 }),
+    enabled: Boolean(isLoaded && isSignedIn && userId),
   });
 
   const listings = data?.data ?? [];
@@ -72,7 +73,7 @@ export default function SellerDashboardPage() {
             <div>
               <p className="text-sm text-muted">Listed Products</p>
               <p className="mt-1 text-3xl font-bold text-dark-gray">
-                {isLoading ? "…" : listings.length}
+                {isLoading ? "…" : error ? "–" : listings.length}
               </p>
             </div>
             <div className="rounded-xl bg-secondary/10 p-3 text-secondary">
@@ -85,7 +86,7 @@ export default function SellerDashboardPage() {
             <div>
               <p className="text-sm text-muted">Pending Verification</p>
               <p className="mt-1 text-3xl font-bold text-dark-gray">
-                {isLoading ? "…" : pending.length}
+                {isLoading ? "…" : error ? "–" : pending.length}
               </p>
             </div>
             <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
@@ -98,7 +99,7 @@ export default function SellerDashboardPage() {
             <div>
               <p className="text-sm text-muted">Verified</p>
               <p className="mt-1 text-3xl font-bold text-dark-gray">
-                {isLoading ? "…" : verified.length}
+                {isLoading ? "…" : error ? "–" : verified.length}
               </p>
             </div>
             <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
@@ -118,7 +119,15 @@ export default function SellerDashboardPage() {
         </div>
 
         <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-          {isLoading ? (
+          {error ? (
+            <ErrorState
+              className="rounded-none border-0"
+              title="We couldn't load your listings"
+              error={error}
+              onRetry={() => void refetch()}
+              retrying={isRefetching}
+            />
+          ) : isLoading ? (
             <div className="p-8 text-center text-sm text-muted">Loading listings…</div>
           ) : listings.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted">
@@ -164,7 +173,6 @@ export default function SellerDashboardPage() {
           open={modalOpen}
           onClose={() => setModalOpen(false)}
           user={user}
-          clerkUserId={userId}
           onCreated={() =>
             queryClient.invalidateQueries({ queryKey: ["seller-listings", userId] })
           }

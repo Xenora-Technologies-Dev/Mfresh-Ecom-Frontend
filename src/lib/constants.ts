@@ -5,17 +5,20 @@ export const SITE_DESCRIPTION =
   "Premium B2B food marketplace connecting buyers and verified suppliers across the Middle East, Asia-Pacific, and worldwide.";
 export const PRODUCTION_SITE_URL = "https://mfreshtradehub.com";
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3006";
+const DEV = process.env.NODE_ENV !== "production";
+
+/** Never ship localhost into a production bundle (journey audit F27/F42). */
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ?? (DEV ? "http://localhost:3006" : PRODUCTION_SITE_URL);
 export const PORTAL_URL =
   process.env.NEXT_PUBLIC_PORTAL_URL ??
   process.env.NEXT_PUBLIC_ADMIN_URL ??
-  "http://localhost:3007/login";
+  (DEV ? "http://localhost:3007/login" : "https://admin.mfreshtradehub.com/login");
 
 /** @deprecated Use PORTAL_URL */
 export const ADMIN_PORTAL_URL = PORTAL_URL;
 
-export const STOREFRONT_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3006";
+export const STOREFRONT_URL = SITE_URL;
 
 /** Canonical public URL for share links (never Netlify preview domains). */
 export function getPublicSiteUrl(): string {

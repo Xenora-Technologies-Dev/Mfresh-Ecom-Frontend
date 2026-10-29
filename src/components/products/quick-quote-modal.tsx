@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { submitQuickQuote } from "@/lib/api/leads";
+import { apiErrorMessage } from "@/lib/api/client";
+import { useStorefrontUser } from "@/hooks/use-storefront-user";
+import { Turnstile, turnstileEnabled } from "@/components/shared/turnstile";
 import type { Product } from "@/types";
 
 const DIAL_CODES = [
@@ -30,21 +33,65 @@ interface QuickQuoteModalProps {
   onClose: () => void;
 }
 
-export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps) {
-  const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({
-    firstName: "",
-    lastName: "",
-    companyName: "",
-    email: "",
-    dialCode: "+971",
-    phone: "",
-    quantity: "",
-    targetPrice: "",
-    message: "",
-  });
+function splitName(name: string): [string, string] {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length <= 1) return [parts[0] ?? "", ""];
+  return [parts.slice(0, -1).join(" "), parts[parts.length - 1]];
+}
 
-  if (!open) return null;
+/** Split "+971 50 123" into a known dial code and the rest. */
+function splitPhone(phone: string): { dialCode?: string; phone: string } {
+  const trimmed = phone.trim();
+  const match = [...DIAL_CODES]
+    .sort((a, b) => b.code.length - a.code.length)
+    .find((d) => trimmed.startsWith(d.code));
+  return match
+    ? { dialCode: match.code, phone: trimmed.slice(match.code.length).trim() }
+    : { phone: trimmed };
+}
+
+const EMPTY_FORM = {
+  firstName: "",
+  lastName: "",
+  companyName: "",
+  email: "",
+  dialCode: "+971",
+  phone: "",
+  quantity: "",
+  targetPrice: "",
+  message: "",
+};
+
+export function QuickQuoteModal(props: QuickQuoteModalProps) {
+  if (!props.open) return null;
+  return <QuickQuoteForm {...props} />;
+}
+
+function QuickQuoteForm({ product, onClose }: QuickQuoteModalProps) {
+  const { user, isSignedIn } = useStorefrontUser();
+  const moq = Math.max(1, product.moq || 1);
+  const currency = (product.currency || "USD").toUpperCase();
+  const [loading, setLoading] = useState(false);
+  // Prefilled from the signed-in profile when the modal opens (F22).
+  const [form, setForm] = useState(() => {
+    const base = { ...EMPTY_FORM, quantity: String(moq) };
+    if (!user) return base;
+    const [first, last] = splitName(user.name);
+    const phone = splitPhone(user.whatsapp ?? "");
+    return {
+      ...base,
+      firstName: first,
+      lastName: last,
+      companyName: user.company ?? "",
+      email: user.email,
+      dialCode: phone.dialCode ?? base.dialCode,
+      phone: phone.phone,
+    };
+  });
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  // Signed-in users are verified by their session; only guests see the captcha.
+  const needsCaptcha = turnstileEnabled && !isSignedIn;
 
   const update = (key: keyof typeof form, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -57,10 +104,30 @@ export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps
       !form.companyName.trim() ||
       !form.email.trim() ||
       !form.phone.trim() ||
-      !form.quantity.trim() ||
-      !form.targetPrice.trim()
+      !form.quantity.trim()
     ) {
       toast.error("Please fill in all required fields.");
+      return;
+    }
+    const quantity = Number(form.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast.error("Quantity must be a number greater than 0.");
+      return;
+    }
+    if (quantity < moq) {
+      toast.error(`Minimum order is ${moq} ${product.unit}.`);
+      return;
+    }
+    let targetPrice: number | null = null;
+    if (form.targetPrice.trim()) {
+      targetPrice = Number(form.targetPrice);
+      if (!Number.isFinite(targetPrice) || targetPrice < 0) {
+        toast.error("Target price must be a positive number.");
+        return;
+      }
+    }
+    if (needsCaptcha && !captchaToken) {
+      toast.error("Please complete the verification check.");
       return;
     }
     setLoading(true);
@@ -72,9 +139,10 @@ export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps
         email: form.email.trim(),
         dialCode: form.dialCode,
         phone: form.phone.trim(),
-        quantity: form.quantity.trim(),
-        targetPrice: form.targetPrice.trim(),
+        quantity,
+        targetPrice,
         message: form.message.trim() || undefined,
+        captchaToken: needsCaptcha ? (captchaToken ?? undefined) : undefined,
         product: {
           id: product.id,
           name: product.name,
@@ -90,22 +158,12 @@ export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps
       });
       toast.success("Quote request sent. Our team will contact you shortly.");
       onClose();
-      setForm({
-        firstName: "",
-        lastName: "",
-        companyName: "",
-        email: "",
-        dialCode: "+971",
-        phone: "",
-        quantity: "",
-        targetPrice: "",
-        message: "",
-      });
+      setForm(EMPTY_FORM);
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not send quote. Please try again.",
-      );
+      toast.error(apiErrorMessage(err, "Could not send quote. Please try again."));
     } finally {
+      // Captcha tokens are single use.
+      if (needsCaptcha) setCaptchaReset((n) => n + 1);
       setLoading(false);
     }
   };
@@ -206,21 +264,30 @@ export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="qq-qty">Quantity (Tonne) *</Label>
+              <Label htmlFor="qq-qty">Quantity ({product.unit}) *</Label>
               <Input
                 id="qq-qty"
+                type="number"
+                inputMode="decimal"
+                min={moq}
+                step="any"
                 value={form.quantity}
                 onChange={(e) => update("quantity", e.target.value)}
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="qq-price">Target Price ($) *</Label>
+              <Label htmlFor="qq-price">
+                Target Price ({currency} / {product.unit})
+              </Label>
               <Input
                 id="qq-price"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
                 value={form.targetPrice}
                 onChange={(e) => update("targetPrice", e.target.value)}
-                required
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
@@ -234,11 +301,15 @@ export function QuickQuoteModal({ product, open, onClose }: QuickQuoteModalProps
             </div>
           </div>
 
+          {needsCaptcha && (
+            <Turnstile onToken={setCaptchaToken} resetSignal={captchaReset} />
+          )}
+
           <div className="flex justify-end gap-3 pt-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
               Close
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={loading} data-testid="quick-quote-submit">
               {loading ? "Sending…" : "Send Quote"}
             </Button>
           </div>

@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { shareWishlist } from "@/lib/api/leads";
 import type { Product } from "@/types";
+import { apiErrorMessage } from "@/lib/api/client";
+import { useStorefrontUser } from "@/hooks/use-storefront-user";
+import { Turnstile, turnstileEnabled } from "@/components/shared/turnstile";
 
 interface ShareWishlistModalProps {
   open: boolean;
@@ -14,21 +17,25 @@ interface ShareWishlistModalProps {
   products: Product[];
 }
 
-export function ShareWishlistModal({
-  open,
-  onClose,
-  products,
-}: ShareWishlistModalProps) {
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    country: "",
-    company: "",
-  });
-  const [sending, setSending] = useState(false);
+export function ShareWishlistModal(props: ShareWishlistModalProps) {
+  if (!props.open) return null;
+  return <ShareWishlistForm {...props} />;
+}
 
-  if (!open) return null;
+function ShareWishlistForm({ onClose, products }: ShareWishlistModalProps) {
+  const { user, isSignedIn } = useStorefrontUser();
+  const [form, setForm] = useState(() => ({
+    name: user?.name ?? "",
+    email: user?.email ?? "",
+    phone: user?.whatsapp ?? "",
+    country: user?.country ?? "",
+    company: user?.company ?? "",
+  }));
+  const [sending, setSending] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const needsCaptcha = turnstileEnabled && !isSignedIn;
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,9 +43,14 @@ export function ShareWishlistModal({
       toast.error("Please fill in name, email, and phone number.");
       return;
     }
+    if (needsCaptcha && !captchaToken) {
+      toast.error("Please complete the verification check.");
+      return;
+    }
     setSending(true);
     try {
       await shareWishlist({
+        captchaToken: needsCaptcha ? (captchaToken ?? undefined) : undefined,
         contactName: form.name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
@@ -57,9 +69,10 @@ export function ShareWishlistModal({
       toast.success("Your wishlist has been shared with M Fresh!");
       onClose();
       setForm({ name: "", email: "", phone: "", country: "", company: "" });
-    } catch {
-      toast.error("Could not send your wishlist. Please try again later.");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Could not send your wishlist. Please try again later."));
     } finally {
+      if (needsCaptcha) setCaptchaReset((n) => n + 1);
       setSending(false);
     }
   };
@@ -119,6 +132,7 @@ export function ShareWishlistModal({
             />
           </div>
 
+          {needsCaptcha && <Turnstile onToken={setCaptchaToken} resetSignal={captchaReset} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

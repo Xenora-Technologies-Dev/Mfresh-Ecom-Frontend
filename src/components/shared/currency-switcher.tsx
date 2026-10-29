@@ -27,7 +27,17 @@ function normalizeCurrency(value: string): SupportedCurrency {
 }
 
 export function CurrencySwitcher({ compact, className }: CurrencySwitcherProps) {
-  const { currency, setCurrency } = useCurrencyStore();
+  const { currency, setCurrency, ratesSource, ratesUpdatedAt } = useCurrencyStore();
+  const ratesNote =
+    ratesSource === "live"
+      ? ratesUpdatedAt
+        ? `Rates as of ${new Date(ratesUpdatedAt).toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })}. Prices are indicative.`
+        : "Converted prices are indicative."
+      : "Live rates unavailable; showing indicative rates.";
   const active = normalizeCurrency(currency);
 
   return (
@@ -56,6 +66,12 @@ export function CurrencySwitcher({ compact, className }: CurrencySwitcherProps) 
               </span>
             </SelectItem>
           ))}
+          <div
+            className="border-t border-border px-2 py-1.5 text-[11px] text-muted"
+            data-testid="rates-note"
+          >
+            {ratesNote}
+          </div>
         </SelectContent>
       </Select>
     </div>

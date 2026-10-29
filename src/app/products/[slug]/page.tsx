@@ -1,7 +1,11 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
-import { getProductBySlug, getRelatedProducts } from "@/lib/api/products";
+import { getProductBySlug as fetchProductBySlug, getRelatedProducts } from "@/lib/api/products";
 import { ProductDetailContent } from "@/components/products/product-detail-content";
 import { CategoryBreadcrumbs } from "@/components/shared/category-breadcrumbs";
+
+// One API call per request, shared by metadata and the page.
+const getProductBySlug = cache(fetchProductBySlug);
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
@@ -10,7 +14,9 @@ interface ProductDetailPageProps {
 export async function generateMetadata({ params }: ProductDetailPageProps) {
   const { slug } = await params;
   const product = await getProductBySlug(slug);
-  if (!product) return { title: "Product Not Found" };
+  // notFound() here (before streaming starts) gives a real 404 status (F14).
+  // API errors throw and render error.tsx instead of a soft "not found".
+  if (!product) notFound();
   return {
     title: product.name,
     description: product.description,
@@ -22,7 +28,9 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const related = await getRelatedProducts(product.id, product.categoryId);
+  const related = await getRelatedProducts(product.id, product.categoryId).catch(
+    () => [],
+  );
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },

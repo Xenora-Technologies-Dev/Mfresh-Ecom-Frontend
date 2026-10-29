@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { ShoppingCart } from "lucide-react";
-import { useAuth } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import { useStorefrontUser } from "@/hooks/use-storefront-user";
+import { getOpsPortalUrl } from "@/lib/auth/roles";
 import { ProductImageGallery } from "@/components/products/product-image-gallery";
 import { ProductFavoriteButton } from "@/components/products/product-favorite-button";
 import { ProductShareButton } from "@/components/products/product-share-button";
@@ -86,7 +88,8 @@ export function ProductDetailContent({ product, related }: ProductDetailContentP
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const moq = Math.max(1, product.moq || 1);
-  const { isSignedIn } = useAuth();
+  const router = useRouter();
+  const { portal } = useStorefrontUser();
   const addItem = useCartStore((s) => s.addItem);
   const openDrawer = useCartStore((s) => s.openDrawer);
 
@@ -102,11 +105,33 @@ export function ProductDetailContent({ product, related }: ProductDetailContentP
   const unavailable = product.soldOut || product.isActive === false;
 
   const handleAddToCart = () => {
-    if (!isSignedIn) {
-      setLoginOpen(true);
-      return;
+    // Role-aware gating so nobody fills a cart they can't send (F18/F19).
+    switch (portal.kind) {
+      // Until Clerk confirms a session (or if it never loads), treat as guest.
+      case "loading":
+      case "guest":
+        setLoginOpen(true);
+        return;
+      case "admin":
+        toast.error("Operations accounts can't send enquiries.", {
+          action: { label: "Ops portal", onClick: () => (window.location.href = getOpsPortalUrl()) },
+        });
+        return;
+      case "needs-onboarding":
+        toast.error("Finish setting up your account first.", {
+          action: { label: "Complete setup", onClick: () => router.push("/onboarding") },
+        });
+        return;
+      case "ready":
+        if (portal.role !== "buyer") {
+          toast.error("Enquiries are sent from a buyer account. Use Quick Quote instead.", {
+            action: { label: "Quick Quote", onClick: () => setQuoteOpen(true) },
+          });
+          return;
+        }
     }
     addItem({
+      minQuantity: moq,
       productId: product.id,
       slug: product.slug,
       name: product.name,
@@ -137,7 +162,12 @@ export function ProductDetailContent({ product, related }: ProductDetailContentP
           </Button>
         ) : (
           <>
-            <Button size="lg" className="w-full gap-2" onClick={handleAddToCart}>
+            <Button
+              size="lg"
+              className="w-full gap-2"
+              onClick={handleAddToCart}
+              data-testid="add-to-cart"
+            >
               <ShoppingCart className="h-4 w-4" />
               Add to cart
             </Button>
@@ -146,6 +176,7 @@ export function ProductDetailContent({ product, related }: ProductDetailContentP
               variant="outline"
               className="w-full"
               onClick={() => setQuoteOpen(true)}
+              data-testid="quick-quote"
             >
               Quick Quote
             </Button>

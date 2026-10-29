@@ -1,4 +1,4 @@
-import { api, type ListParams, type PaginatedResponse, qs } from "./client";
+import { api, ApiError, type ListParams, type PaginatedResponse, qs } from "./client";
 import { mapProduct } from "./mappers";
 import type { Product, ProductFilters } from "@/types";
 
@@ -36,12 +36,20 @@ export async function getProductsPaginated(
   };
 }
 
+/**
+ * Returns null only when the API says the product does not exist (404).
+ * Network errors, timeouts and 5xx are rethrown so the page shows an error
+ * state (HTTP 500) instead of a misleading "Product Not Found" (journey F14).
+ */
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   try {
-    const raw = await api<Record<string, unknown>>(`/products/slug/${slug}`);
+    const raw = await api<Record<string, unknown>>(
+      `/products/slug/${encodeURIComponent(slug)}`,
+    );
     return mapProduct(raw);
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiError && err.isNotFound) return null;
+    throw err;
   }
 }
 

@@ -26,18 +26,21 @@ export interface OrderItem {
 }
 
 export interface CreateBuyerOrderItemInput {
-  productId?: string;
+  /** Required: the server re-reads name, price, unit and MOQ from the catalogue. */
+  productId: string;
   productSlug?: string;
   productName: string;
   productImage?: string;
   quantity: number;
-  moqUnit: string;
-  price: number;
+  /** Ignored by the server (catalogue values are used). */
+  moqUnit?: string;
+  price?: number;
   currency?: string;
 }
 
 export interface CreateBuyerOrderInput {
-  clerkUserId: string;
+  /** Client UUID so a retried submit cannot create a duplicate (journey F41). */
+  idempotencyKey?: string;
   userName: string;
   userEmail: string;
   userPhone?: string;
@@ -47,7 +50,6 @@ export interface CreateBuyerOrderInput {
 }
 
 export interface CreateSellerListingInput {
-  clerkUserId: string;
   userName: string;
   userEmail: string;
   userPhone?: string;
@@ -84,6 +86,7 @@ export interface Order {
   productPrice?: number | null;
   productCurrency?: string | null;
   remarks?: string | null;
+  adminNotes?: string | null;
   items: OrderItem[];
   createdAt: string;
   updatedAt: string;
@@ -92,7 +95,6 @@ export interface Order {
 export interface OrderListParams extends ListParams {
   kind?: OrderKind;
   status?: OrderStatus;
-  clerkUserId?: string;
 }
 
 export interface ReviewOrderInput {
@@ -119,7 +121,7 @@ export function listOrders(params: OrderListParams = {}) {
 }
 
 export function getOrder(id: string) {
-  return api<Order>(`/orders/${id}`);
+  return api<Order>(`/orders/${encodeURIComponent(id)}`);
 }
 
 export function reviewOrder(id: string, data: ReviewOrderInput) {

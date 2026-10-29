@@ -1,89 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useAuth } from "@clerk/nextjs";
-import { useQuery } from "@tanstack/react-query";
 import { ShoppingBag, ClipboardList, ArrowRight, MessageSquare } from "lucide-react";
 import { useStorefrontUser } from "@/hooks/use-storefront-user";
-import { listOrders } from "@/lib/api/orders";
-import { listMyLeads, type LeadRecord } from "@/lib/api/leads";
 import { Button } from "@/components/ui/button";
-
-function formatDate(value: string): string {
-  try {
-    return new Date(value).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return value;
-  }
-}
-
-const STATUS_STYLES: Record<string, string> = {
-  NEW: "bg-sky-50 text-sky-700",
-  PLACED: "bg-sky-50 text-sky-700",
-  CONTACTED: "bg-amber-50 text-amber-700",
-  QUOTED: "bg-violet-50 text-violet-700",
-  CLOSED: "bg-gray-100 text-gray-600",
-  CANCELLED: "bg-gray-100 text-gray-600",
-  UNDER_VERIFICATION: "bg-amber-50 text-amber-700",
-  VERIFIED: "bg-emerald-50 text-emerald-700",
-  REJECTED: "bg-red-50 text-red-700",
-};
-
-type Row = {
-  id: string;
-  number: string;
-  kind: string;
-  status: string;
-  summary: string;
-  createdAt: string;
-};
+import {
+  BuyerEnquiriesTable,
+  useBuyerEnquiries,
+} from "@/components/dashboard/buyer-enquiries";
 
 export default function BuyerDashboardPage() {
-  const { userId } = useAuth();
   const { user } = useStorefrontUser();
-
-  const { data: ordersData, isLoading: ordersLoading } = useQuery({
-    queryKey: ["buyer-enquiries", userId],
-    queryFn: () =>
-      listOrders({ clerkUserId: userId ?? "", kind: "BUYER_ORDER", limit: 50 }),
-    enabled: Boolean(userId),
-  });
-
-  const { data: leadsData, isLoading: leadsLoading } = useQuery({
-    queryKey: ["buyer-leads", userId],
-    queryFn: () => listMyLeads({ limit: 50 }),
-    enabled: Boolean(userId),
-  });
-
-  const isLoading = ordersLoading || leadsLoading;
-
-  const cartRows: Row[] = (ordersData?.data ?? []).map((order) => ({
-    id: order.id,
-    number: order.orderNumber,
-    kind: "Cart enquiry",
-    status: order.status === "PLACED" ? "NEW" : order.status,
-    summary: `${order.items?.length ?? 0} item(s)`,
-    createdAt: order.createdAt,
-  }));
-
-  const leadRows: Row[] = (leadsData?.data ?? [])
-    .filter((l: LeadRecord) => l.type === "quote" || l.type === "wishlist")
-    .map((l: LeadRecord) => ({
-      id: l.id,
-      number: l.id.slice(-8).toUpperCase(),
-      kind: l.type === "quote" ? "Quick quote" : "Wishlist",
-      status: (l.status || (l.isRead ? "CONTACTED" : "NEW")).toUpperCase(),
-      summary: l.subject || l.type,
-      createdAt: l.createdAt,
-    }));
-
-  const rows = [...cartRows, ...leadRows].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
+  const enquiries = useBuyerEnquiries();
+  const { rows, isLoading, error } = enquiries;
   const openCount = rows.filter((r) =>
     ["NEW", "CONTACTED", "QUOTED", "PLACED"].includes(r.status),
   ).length;
@@ -114,7 +43,7 @@ export default function BuyerDashboardPage() {
             <div>
               <p className="text-sm text-muted">Open enquiries</p>
               <p className="mt-1 text-3xl font-bold text-dark-gray">
-                {isLoading ? "…" : openCount}
+                {isLoading ? "…" : error ? "–" : openCount}
               </p>
             </div>
             <div className="rounded-xl bg-primary/10 p-3 text-primary">
@@ -127,7 +56,7 @@ export default function BuyerDashboardPage() {
             <div>
               <p className="text-sm text-muted">Total enquiries</p>
               <p className="mt-1 text-3xl font-bold text-dark-gray">
-                {isLoading ? "…" : rows.length}
+                {isLoading ? "…" : error ? "–" : rows.length}
               </p>
             </div>
             <div className="rounded-xl bg-secondary/10 p-3 text-secondary">
@@ -147,46 +76,7 @@ export default function BuyerDashboardPage() {
 
       <div id="enquiries">
         <h3 className="mb-4 text-lg font-semibold text-dark-gray">My enquiries</h3>
-        <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-          {isLoading ? (
-            <div className="p-8 text-center text-sm text-muted">Loading enquiries…</div>
-          ) : rows.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted">
-              You haven&apos;t sent any enquiries yet. Add products to your cart or use Quick Quote.
-            </div>
-          ) : (
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-light-gray/40 text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-4 py-3">Ref</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Summary</th>
-                  <th className="px-4 py-3">Sent</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((row) => (
-                  <tr key={`${row.kind}-${row.id}`} className="hover:bg-primary/5">
-                    <td className="px-4 py-3 font-medium text-dark-gray">{row.number}</td>
-                    <td className="px-4 py-3 text-muted">{row.kind}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          STATUS_STYLES[row.status] ?? "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {row.status.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-muted">{row.summary}</td>
-                    <td className="px-4 py-3 text-muted">{formatDate(row.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        <BuyerEnquiriesTable data={enquiries} />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { getPublicSiteUrl } from "@/lib/constants";
 
 export interface LeadPayload {
   type:
@@ -8,7 +9,8 @@ export interface LeadPayload {
     | "newsletter"
     | "wishlist"
     | "quote"
-    | "distribution";
+    | "distribution"
+    | "role_request";
   contactName: string;
   email: string;
   businessName?: string;
@@ -17,6 +19,10 @@ export interface LeadPayload {
   subject?: string;
   message?: string;
   country?: string;
+  /** Structured data (stored as JSON on the lead; shown to admins). */
+  details?: Record<string, unknown>;
+  /** Cloudflare Turnstile token when bot protection is enabled. */
+  captchaToken?: string;
 }
 
 export async function submitLead(payload: LeadPayload) {
@@ -33,9 +39,10 @@ export async function submitQuickQuote(payload: {
   email: string;
   dialCode: string;
   phone: string;
-  quantity: string;
-  targetPrice: string;
+  quantity: number;
+  targetPrice?: number | null;
   message?: string;
+  captchaToken?: string;
   product: {
     id: string;
     name: string;
@@ -58,17 +65,28 @@ export async function submitQuickQuote(payload: {
     country: payload.product.country,
     subject: `Quick Quote: ${payload.product.name}`,
     businessType: "quote",
-    message: JSON.stringify({
+    captchaToken: payload.captchaToken,
+    message: [
+      `Quick quote for ${payload.product.name}`,
+      `Quantity: ${payload.quantity} ${payload.product.moqUnit}`,
+      payload.targetPrice != null
+        ? `Target price: ${payload.targetPrice} ${payload.product.currency} / ${payload.product.moqUnit}`
+        : null,
+      payload.message?.trim() ? `Note: ${payload.message.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    details: {
       kind: "quote",
       firstName: payload.firstName,
       lastName: payload.lastName,
       dialCode: payload.dialCode,
       phone: payload.phone,
       quantity: payload.quantity,
-      targetPrice: payload.targetPrice,
+      targetPrice: payload.targetPrice ?? null,
       note: payload.message ?? "",
       product: payload.product,
-    }),
+    },
   });
 }
 
@@ -87,8 +105,9 @@ export async function shareWishlist(payload: {
     country: string;
     image: string;
   }[];
+  captchaToken?: string;
 }) {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3006";
+  const siteUrl = getPublicSiteUrl();
   return submitLead({
     type: "wishlist",
     contactName: payload.contactName,
@@ -98,14 +117,18 @@ export async function shareWishlist(payload: {
     businessName: payload.companyName,
     subject: `Wishlist Share (${payload.products.length} items)`,
     businessType: "wishlist",
-    message: JSON.stringify({
+    captchaToken: payload.captchaToken,
+    message: payload.products
+      .map((p) => `- ${p.name}: ${siteUrl}/products/${p.slug}`)
+      .join("\n"),
+    details: {
       kind: "wishlist",
       productIds: payload.products.map((p) => p.id),
       products: payload.products.map((p) => ({
         ...p,
         url: `${siteUrl}/products/${p.slug}`,
       })),
-    }),
+    },
   });
 }
 
@@ -118,7 +141,43 @@ export interface LeadRecord {
   status?: string | null;
   isRead?: boolean;
   createdAt: string;
+  updatedAt?: string;
   message?: string | null;
+  businessName?: string | null;
+  phone?: string | null;
+  country?: string | null;
+  adminNotes?: string | null;
+  details?: Record<string, unknown> | null;
+}
+
+export function getMyLead(id: string) {
+  return api<LeadRecord>(`/leads/${encodeURIComponent(id)}`);
+}
+
+/** Signed-in buyer asks to also sell (or the reverse). Reviewed by admins. */
+export function requestRoleChange(payload: {
+  requestedRole: "buyer" | "seller";
+  currentRole: string | null;
+  contactName: string;
+  email: string;
+  businessName?: string;
+  message?: string;
+}) {
+  return submitLead({
+    type: "role_request",
+    contactName: payload.contactName,
+    email: payload.email,
+    businessName: payload.businessName,
+    subject: `Role request: ${payload.currentRole ?? "none"} → ${payload.requestedRole}`,
+    message:
+      payload.message?.trim() ||
+      `Please enable ${payload.requestedRole} access on my account.`,
+    details: {
+      kind: "role_request",
+      requestedRole: payload.requestedRole,
+      currentRole: payload.currentRole,
+    },
+  });
 }
 
 export function listMyLeads(params: { limit?: number; type?: string } = {}) {

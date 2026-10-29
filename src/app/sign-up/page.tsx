@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth, useSignUp } from "@clerk/nextjs";
+import { useSignUp, useUser } from "@clerk/nextjs";
 import {
   AtSign,
   Building2,
@@ -22,7 +22,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { parsePortalRole, type SignupPortalRole } from "@/lib/auth/roles";
+import {
+  getDashboardPath,
+  parsePortalRole,
+  resolvePortalState,
+  type SignupPortalRole,
+} from "@/lib/auth/roles";
+import { AdminNotice } from "@/components/auth/admin-notice";
+import { RoleRequestPanel } from "@/components/auth/role-request-panel";
+import { TimedLoader } from "@/components/shared/timed-loader";
 
 const roles: {
   id: SignupPortalRole;
@@ -62,10 +70,19 @@ function isAlreadyVerifiedError(error: { message?: string; code?: string } | nul
 function SignUpForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isSignedIn } = useAuth();
+  const { isLoaded: userLoaded, isSignedIn, user } = useUser();
   const { signUp, errors, fetchStatus } = useSignUp();
 
   const preselectedRole = parsePortalRole(searchParams.get("role"));
+  const state = resolvePortalState(
+    userLoaded,
+    isSignedIn,
+    (user?.publicMetadata ?? null) as Record<string, unknown> | null,
+  );
+  const wantsOtherRole =
+    state.kind === "ready" &&
+    (preselectedRole === "buyer" || preselectedRole === "seller") &&
+    preselectedRole !== state.role;
 
   const [portalRole, setPortalRole] = useState<SignupPortalRole>(
     preselectedRole && preselectedRole !== "admin" ? preselectedRole : "buyer",
@@ -80,7 +97,8 @@ function SignUpForm() {
   const [code, setCode] = useState("");
   const [pendingVerification, setPendingVerification] = useState(false);
   const [error, setError] = useState("");
-  const [legalAccepted, setLegalAccepted] = useState(true);
+  // Consent must be an explicit opt-in (journey F38).
+  const [legalAccepted, setLegalAccepted] = useState(false);
   const finalizingRef = useRef(false);
 
   const loading = fetchStatus === "fetching";
@@ -172,15 +190,25 @@ function SignUpForm() {
   }, [navigateAfterSignUp, signUp, username]);
 
   // If Clerk marks the attempt complete (e.g. after verify), activate the session.
+  // Signed-in visitors never see the form (journey F04/F10): admins get the
+  // admin notice, finished accounts go to their dashboard (or a role request
+  // when they asked for the other role), everyone else finishes onboarding.
+  const signedInTarget =
+    state.kind === "needs-onboarding"
+      ? "/onboarding"
+      : state.kind === "ready" && !wantsOtherRole
+        ? getDashboardPath(state.role)
+        : null;
+
   useEffect(() => {
-    if (isSignedIn) {
-      router.replace("/onboarding");
+    if (signedInTarget) {
+      router.replace(signedInTarget);
       return;
     }
-    if (signUp.status === "complete" && !finalizingRef.current) {
+    if (!isSignedIn && signUp.status === "complete" && !finalizingRef.current) {
       void finishSignUp();
     }
-  }, [finishSignUp, isSignedIn, router, signUp.status]);
+  }, [finishSignUp, isSignedIn, router, signUp.status, signedInTarget]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,13 +295,24 @@ function SignUpForm() {
     (signUp.status === "missing_requirements" &&
       signUp.unverifiedFields.includes("email_address"));
 
-  // Show spinner only while we are actively finalizing / redirecting.
-  if (isSignedIn) {
+  if (state.kind === "admin") {
+    return <AdminNotice email={user?.primaryEmailAddress?.emailAddress} />;
+  }
+  if (state.kind === "ready" && wantsOtherRole && user) {
+    const meta = (user.publicMetadata ?? {}) as Record<string, unknown>;
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
+      <RoleRequestPanel
+        currentRole={state.role}
+        requestedRole={preselectedRole as SignupPortalRole}
+        email={user.primaryEmailAddress?.emailAddress ?? ""}
+        name={user.fullName || user.primaryEmailAddress?.emailAddress || "User"}
+        company={typeof meta.organizationName === "string" ? meta.organizationName : undefined}
+      />
     );
+  }
+  // Signed in and redirecting, or Clerk still loading: never a bare spinner.
+  if (isSignedIn) {
+    return <TimedLoader label="Opening your account…" />;
   }
 
   const fieldError =

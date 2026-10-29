@@ -2,7 +2,14 @@
 
 import { useMemo } from "react";
 import { useUser, useClerk } from "@clerk/nextjs";
-import { parsePortalRole, type PortalUser } from "@/lib/auth/roles";
+import {
+  isOnboardingComplete,
+  parsePortalRole,
+  resolvePortalState,
+  type PortalUser,
+} from "@/lib/auth/roles";
+import { useCartStore } from "@/store/cart-store";
+import { useFavoritesStore } from "@/store/favorites-store";
 
 function displayName(
   firstName?: string | null,
@@ -14,10 +21,6 @@ function displayName(
   const joined = [firstName, lastName].filter(Boolean).join(" ").trim();
   if (joined) return joined;
   return email?.split("@")[0] || "User";
-}
-
-function isOnboardingComplete(value: unknown): boolean {
-  return value === true || value === "true";
 }
 
 /**
@@ -56,13 +59,24 @@ export function useStorefrontUser() {
   }, [isSignedIn, user]);
 
   const logout = async () => {
+    // Clear this account's cart and wishlist before leaving (F17).
+    useCartStore.getState().syncOwner(null);
+    useFavoritesStore.getState().syncOwner(null);
     await signOut({ redirectUrl: "/" });
   };
+
+  const portal = resolvePortalState(
+    isLoaded,
+    isSignedIn,
+    (user?.publicMetadata ?? null) as Record<string, unknown> | null,
+  );
 
   return {
     isLoaded,
     isSignedIn: Boolean(isSignedIn),
     user: storefrontUser,
+    /** loading | guest | admin | needs-onboarding | ready(role) */
+    portal,
     logout,
   };
 }

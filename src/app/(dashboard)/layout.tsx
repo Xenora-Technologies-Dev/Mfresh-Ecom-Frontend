@@ -3,28 +3,26 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useAuth, useUser, UserButton, useClerk } from "@clerk/nextjs";
+import { usePathname, useRouter } from "next/navigation";
+import { useUser, UserButton, useClerk } from "@clerk/nextjs";
 import { LayoutDashboard, ClipboardList, LogOut } from "lucide-react";
-import { getDashboardPath, parsePortalRole, type PortalRole } from "@/lib/auth/roles";
-
-function isOnboardingComplete(value: unknown): boolean {
-  return value === true || value === "true";
-}
-
-function LoadingScreen() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-fresh-mint">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-    </div>
-  );
-}
+import {
+  getDashboardPath,
+  resolvePortalState,
+  type PortalRole,
+} from "@/lib/auth/roles";
+import { AdminNotice } from "@/components/auth/admin-notice";
+import { TimedLoader } from "@/components/shared/timed-loader";
 
 function DashboardSidebar({ role }: { role: PortalRole }) {
   const dashboardHref = getDashboardPath(role);
   const links = [
     { label: "Dashboard", href: dashboardHref, icon: LayoutDashboard },
-    { label: "My enquiries", href: `${dashboardHref}#enquiries`, icon: ClipboardList },
+    {
+      label: role === "seller" ? "My listings" : "My enquiries",
+      href: role === "seller" ? `${dashboardHref}#enquiries` : "/buyer/enquiries",
+      icon: ClipboardList,
+    },
   ];
 
   return (
@@ -47,35 +45,43 @@ function DashboardSidebar({ role }: { role: PortalRole }) {
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { isLoaded: authLoaded, isSignedIn } = useAuth();
-  const { user, isLoaded: userLoaded } = useUser();
+  const pathname = usePathname();
+  const { user, isLoaded, isSignedIn } = useUser();
   const { signOut } = useClerk();
 
-  const meta = (user?.publicMetadata ?? {}) as Record<string, unknown>;
-  const role = parsePortalRole(meta.portalRole);
-  const onboarded = isOnboardingComplete(meta.onboardingComplete);
-  const isAdmin = role === "admin";
+  const state = resolvePortalState(
+    isLoaded,
+    isSignedIn,
+    (user?.publicMetadata ?? null) as Record<string, unknown> | null,
+  );
+  const role = state.kind === "ready" ? state.role : null;
+  // A buyer on /seller (or the reverse) goes to their own dashboard.
+  const home = role ? getDashboardPath(role) : null;
+  const wrongDashboard = Boolean(home && pathname && !pathname.startsWith(home));
 
   useEffect(() => {
-    if (!authLoaded) return;
-    if (!isSignedIn) {
-      router.replace("/login");
-    }
-  }, [authLoaded, isSignedIn, router]);
-
-  useEffect(() => {
-    if (!authLoaded || !isSignedIn || !userLoaded) return;
-    if (isAdmin) {
-      window.location.href = process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:3007";
-      return;
-    }
-    if (!role || !onboarded) {
+    if (state.kind === "guest") {
+      router.replace(`/login?redirect_url=${encodeURIComponent(pathname || "/buyer")}`);
+    } else if (state.kind === "needs-onboarding") {
       router.replace("/onboarding");
+    } else if (wrongDashboard && home) {
+      router.replace(home);
     }
-  }, [authLoaded, isAdmin, isSignedIn, onboarded, role, router, userLoaded]);
+  }, [home, pathname, router, state.kind, wrongDashboard]);
 
-  if (!authLoaded || !isSignedIn) return <LoadingScreen />;
-  if (!userLoaded || isAdmin || !role || !onboarded) return <LoadingScreen />;
+  if (state.kind === "admin") {
+    return <AdminNotice email={user?.primaryEmailAddress?.emailAddress} />;
+  }
+  if (!role || wrongDashboard) {
+    return (
+      <div className="bg-fresh-mint">
+        <TimedLoader
+          label={state.kind === "loading" ? "Loading your workspace…" : "Redirecting…"}
+          allowSignOut={state.kind !== "guest"}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-fresh-mint">
