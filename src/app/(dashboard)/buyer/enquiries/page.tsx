@@ -11,7 +11,7 @@ export default function MyEnquiriesPage() {
     <div className="space-y-4">
       <h2 className="text-2xl font-bold text-dark-gray">My enquiries</h2>
       <p className="text-sm text-muted">
-        Cart enquiries, quick quotes and wishlist shares you&apos;ve sent. Open
+        WhatsApp enquiries you opened while signed in, and earlier enquiries. Open
         one to see its items and our team&apos;s reply.
       </p>
       <BuyerEnquiriesTable data={enquiries} />

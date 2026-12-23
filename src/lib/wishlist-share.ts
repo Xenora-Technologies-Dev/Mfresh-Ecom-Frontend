@@ -1,4 +1,5 @@
 import type { Product } from "@/types";
+import { PRICE_TERM, PRICE_UNIT } from "@/lib/price-basis";
 import {
   MFRESH_WEBSITE,
   SITE_NAME,
@@ -24,7 +25,7 @@ export function buildWishlistShareText(products: Product[]): string {
     lines.push(`I saved ${products.length} product${products.length > 1 ? "s" : ""}:`);
     lines.push("");
     for (const [i, p] of products.entries()) {
-      const price = `${p.currency} ${p.price}/${p.moqUnit}`;
+      const price = `${PRICE_TERM} ${p.currency} ${p.price}/${PRICE_UNIT}`;
       const origin = p.country ? ` · Origin: ${p.country}` : "";
       lines.push(`${i + 1}. ${p.name}`);
       lines.push(`   ${price}${origin}`);

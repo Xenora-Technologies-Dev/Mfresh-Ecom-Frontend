@@ -1,5 +1,6 @@
 "use client";
 
+import { PRICE_TERM, PRICE_UNIT } from "@/lib/price-basis";
 import { useState } from "react";
 import { X, Upload, ImageIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -168,7 +169,7 @@ export function SellProductModal({
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="sp-price">Price (USD)</Label>
+              <Label htmlFor="sp-price">{PRICE_TERM} price (USD per {PRICE_UNIT})</Label>
               <Input
                 id="sp-price"
                 type="number"

@@ -22,18 +22,18 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        "mb-8 flex flex-col gap-3 sm:mb-10",
+        "mb-5 flex flex-col gap-2 sm:mb-7",
         align === "center" && "items-center text-center",
         align === "left" && "sm:flex-row sm:items-end sm:justify-between",
         className,
       )}
     >
       <div className={cn("space-y-2", align === "center" && "max-w-2xl")}>
-        <h2 className="text-2xl font-bold tracking-tight text-dark-gray sm:text-3xl lg:text-4xl">
+        <h2 className="text-2xl font-bold tracking-tight text-dark-gray sm:text-3xl">
           {title}
         </h2>
         {subtitle && (
-          <p className="text-base text-muted leading-relaxed sm:text-lg">
+          <p className="text-base leading-relaxed text-muted">
             {subtitle}
           </p>
         )}

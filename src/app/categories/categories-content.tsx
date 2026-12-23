@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { getCategories } from "@/lib/api/categories";
+import { getBrowseCategories } from "@/lib/api/categories";
 import { CategoryImageCard } from "@/components/categories/category-image-card";
 import { CategoryBreadcrumbs } from "@/components/shared/category-breadcrumbs";
 import { PageHero } from "@/components/shared/page-hero";
@@ -9,8 +9,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 
 export default function CategoriesPageContent() {
   const { data: categories = [], isLoading } = useQuery({
-    queryKey: ["categories"],
-    queryFn: getCategories,
+    queryKey: ["browse-categories"],
+    queryFn: getBrowseCategories,
   });
 
   return (
@@ -33,9 +33,9 @@ export default function CategoriesPageContent() {
               message="Categories added in the admin portal will appear here."
             />
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-              {categories.map((cat, i) => (
-                <CategoryImageCard key={cat.id} category={cat} index={i} />
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
+              {categories.map((cat) => (
+                <CategoryImageCard key={cat.id} category={cat} animate={false} />
               ))}
             </div>
           )}

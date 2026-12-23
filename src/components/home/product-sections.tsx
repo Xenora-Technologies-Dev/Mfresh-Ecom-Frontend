@@ -13,10 +13,10 @@ import { ProductGridSkeleton } from "@/components/shared/skeletons";
 import type { Product } from "@/types";
 
 /** Single-row carousel (matches product listing card width). */
-const PRODUCT_COLUMNS = { base: 2, lg: 5 } as const;
+const PRODUCT_COLUMNS = { base: 2, lg: 4 } as const;
 const PRODUCT_ROWS = 1;
 const PRODUCT_GRID =
-  "grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-5";
+  "grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4";
 
 function ProductSliderSection({
   title,
@@ -52,8 +52,6 @@ function ProductSliderSection({
             items={products}
             columns={PRODUCT_COLUMNS}
             rows={PRODUCT_ROWS}
-            autoPlay
-            autoPlayIntervalMs={5000}
             gridClassName={PRODUCT_GRID}
             renderItem={(product, i) => (
               <ProductCard

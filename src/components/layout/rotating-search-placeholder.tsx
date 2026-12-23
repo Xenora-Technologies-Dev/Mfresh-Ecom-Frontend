@@ -38,7 +38,7 @@ export function RotatingSearchPlaceholder({
   return (
     <span
       className={cn(
-        "pointer-events-none absolute left-5 top-1/2 flex -translate-y-1/2 items-center text-sm text-muted/80",
+        "pointer-events-none absolute left-5 top-1/2 flex -translate-y-1/2 items-center text-sm text-muted",
         className,
       )}
       aria-hidden
@@ -52,7 +52,7 @@ export function RotatingSearchPlaceholder({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -14, opacity: 0 }}
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute left-0 top-0 font-medium text-primary/70"
+            className="absolute left-0 top-0 font-medium text-primary"
           >
             {SEARCH_TERMS[index]}
           </motion.span>

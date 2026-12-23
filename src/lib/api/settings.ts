@@ -6,6 +6,13 @@ export interface SiteSettings {
   contact_phone?: string;
   support_address?: string;
   promotional_message?: string;
+  /** Digits with country code; blank until set in Admin */
+  whatsapp_number?: string;
+  whatsapp_enabled?: boolean;
+  whatsapp_greeting?: string;
+  whatsapp_show_prices?: boolean;
+  /** Homepage order from Admin; not set until staff change it */
+  homepage_layout?: { key: string; enabled: boolean }[];
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {

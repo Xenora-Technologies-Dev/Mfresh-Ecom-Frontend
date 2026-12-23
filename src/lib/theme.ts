@@ -122,6 +122,30 @@ export function mixWithWhite(hex: string, amount: number) {
   return lighten(hex, amount);
 }
 
+function luminance(hex: string) {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** WCAG AA for normal-size text */
+const MIN_CONTRAST = 4.5;
+
+/** Darkens a colour only as far as needed to be readable on a light background. */
+export function readableOn(hex: string, background: string) {
+  let colour = hex;
+  for (let i = 0; i < 60 && contrastRatio(colour, background) < MIN_CONTRAST; i++) {
+    colour = darken(colour, 0.03);
+  }
+  return colour;
+}
 
 const HEX_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 function isSafeHex(value: unknown): value is string {
@@ -177,35 +201,8 @@ export function parseTheme(raw: unknown): StorefrontTheme {
 
 export function applyThemeToDocument(theme: StorefrontTheme) {
   const root = document.documentElement;
-  const primaryDark = darken(theme.primary, 0.18);
-  const primaryLight = lighten(theme.primary, 0.15);
-  const primaryMuted = mixWithWhite(theme.primary, 0.88);
-  const secondaryDark = darken(theme.secondary, 0.12);
-  const secondaryMuted = mixWithWhite(theme.secondary, 0.9);
-  const lightGray = mixWithWhite(theme.text, 0.94);
-  const border = mixWithWhite(theme.text, 0.85);
-  const muted = mixWithWhite(theme.text, 0.45);
 
-  const vars: Record<string, string> = {
-    "--background": theme.background,
-    "--foreground": theme.text,
-    "--primary": theme.primary,
-    "--primary-dark": primaryDark,
-    "--primary-light": primaryLight,
-    "--primary-muted": primaryMuted,
-    "--secondary": theme.secondary,
-    "--secondary-dark": secondaryDark,
-    "--secondary-muted": secondaryMuted,
-    "--fresh-mint": theme.freshMint,
-    "--light-gray": lightGray,
-    "--hero-gray": theme.heroBackground,
-    "--dark-gray": theme.text,
-    "--muted": muted,
-    "--border": border,
-    "--surface": theme.surface,
-  };
-
-  Object.entries(vars).forEach(([key, value]) => {
+  Object.entries(themeToCssVars(theme)).forEach(([key, value]) => {
     root.style.setProperty(key, value);
   });
 
@@ -215,19 +212,21 @@ export function applyThemeToDocument(theme: StorefrontTheme) {
 }
 
 export function themeToCssVars(theme: StorefrontTheme): Record<string, string> {
-  const primaryDark = darken(theme.primary, 0.18);
-  const primaryLight = lighten(theme.primary, 0.15);
   const primaryMuted = mixWithWhite(theme.primary, 0.88);
+  const primaryLight = lighten(theme.primary, 0.15);
+  // Used for text and for buttons with white text, so it has to be readable
+  const primary = readableOn(theme.primary, primaryMuted);
+  const primaryDark = darken(primary, 0.18);
   const secondaryDark = darken(theme.secondary, 0.12);
   const secondaryMuted = mixWithWhite(theme.secondary, 0.9);
   const lightGray = mixWithWhite(theme.text, 0.94);
   const border = mixWithWhite(theme.text, 0.85);
-  const muted = mixWithWhite(theme.text, 0.45);
+  const muted = readableOn(mixWithWhite(theme.text, 0.45), lightGray);
 
   return {
     "--background": theme.background,
     "--foreground": theme.text,
-    "--primary": theme.primary,
+    "--primary": primary,
     "--primary-dark": primaryDark,
     "--primary-light": primaryLight,
     "--primary-muted": primaryMuted,

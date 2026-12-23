@@ -56,15 +56,19 @@ export const COLORS = {
   darkGray: "#1C1D71",
 } as const;
 
+/** Header menu, after the Categories menu */
 export const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/about", label: "About Us" },
-  { href: "/distribution", label: "Distribution" },
-  { href: "/categories", label: "Categories" },
   { href: "/products", label: "Products" },
+  { href: "/products?sort=new", label: "New Arrivals" },
+  { href: "/distribution", label: "Distribution" },
   { href: "/live-shipping-tracker", label: "Live Shipping Tracker" },
-  { href: "/media-center", label: "Media Center" },
   { href: "/contact", label: "Contact Us" },
+] as const;
+
+/** Under "More" in the header */
+export const MORE_LINKS = [
+  { href: "/about", label: "About Us" },
+  { href: "/media-center", label: "Media Center" },
   { href: "/faqs", label: "FAQs" },
 ] as const;
 
@@ -74,7 +78,8 @@ export const FOOTER_LINKS = {
   marketplace: [
     { href: "/categories", label: "Categories" },
     { href: "/products", label: "Products" },
-    { href: "/search", label: "Search" },
+    { href: "/products?sort=new", label: "New Arrivals" },
+    { href: "/products?sort=featured", label: "Featured Products" },
   ],
   company: [
     { href: "/about", label: "About Us" },

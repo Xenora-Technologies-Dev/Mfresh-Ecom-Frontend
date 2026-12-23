@@ -11,7 +11,10 @@ const badgeVariants = cva(
         secondary: "bg-secondary/10 text-secondary",
         outline: "border border-gray-200 text-dark-gray",
         success: "bg-primary/10 text-primary",
-        new: "bg-primary-muted text-primary",
+        new: "bg-primary text-white",
+        featured: "bg-secondary text-white",
+        soldOut: "bg-gray-800 text-white",
+        halal: "bg-white text-primary shadow-sm",
       },
     },
     defaultVariants: {

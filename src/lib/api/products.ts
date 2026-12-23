@@ -1,6 +1,6 @@
 import { api, ApiError, type ListParams, type PaginatedResponse, qs } from "./client";
 import { mapProduct } from "./mappers";
-import type { Product, ProductFilters } from "@/types";
+import type { Product, ProductFacets, ProductFilters } from "@/types";
 
 function toQuery(filters: ProductFilters & { page?: number; limit?: number } = {}): ListParams {
   return {
@@ -14,6 +14,10 @@ function toQuery(filters: ProductFilters & { page?: number; limit?: number } = {
     popular: filters.popular,
     featured: filters.featured,
     isNew: filters.isNew,
+    brand: filters.brand,
+    halal: filters.halal,
+    sortBy: filters.sortBy,
+    sortOrder: filters.sortOrder,
   };
 }
 
@@ -53,6 +57,23 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   }
 }
 
+/** Filter choices with product counts for the current filters. */
+export async function getProductFacets(
+  filters: ProductFilters = {},
+): Promise<ProductFacets> {
+  return api<ProductFacets>(
+    `/products/facets${qs({
+      search: filters.search,
+      categoryId: filters.category,
+      country: filters.country,
+      brand: filters.brand,
+      halal: filters.halal,
+      featured: filters.featured,
+      isNew: filters.isNew,
+    })}`,
+  );
+}
+
 export async function getPopularProducts(): Promise<Product[]> {
   return getProducts({ popular: true, limit: 8 });
 }
@@ -71,12 +92,12 @@ export async function getRelatedProducts(
 ): Promise<Product[]> {
   try {
     const res = await api<PaginatedResponse<Record<string, unknown>>>(
-      `/products${qs({ categoryId, limit: 4, isActive: true })}`,
+      `/products${qs({ categoryId, limit: 6, isActive: true })}`,
     );
     return res.data
       .filter((p) => p.id !== productId)
       .map(mapProduct)
-      .slice(0, 4);
+      .slice(0, 5);
   } catch {
     return [];
   }
@@ -84,11 +105,6 @@ export async function getRelatedProducts(
 
 export async function getPriceRange(): Promise<{ min: number; max: number }> {
   return { min: 0, max: 0 };
-}
-
-export async function getUniqueCountries(): Promise<string[]> {
-  const meta = await api<{ countries: string[] }>("/products/meta");
-  return meta.countries;
 }
 
 export async function getProductsByIds(ids: string[]): Promise<Product[]> {

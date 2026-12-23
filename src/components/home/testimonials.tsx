@@ -19,11 +19,10 @@ export function TestimonialsSection() {
   if (!isLoading && testimonials.length === 0) return null;
 
   return (
-    <AnimatedSection className="py-14 sm:py-20 bg-gradient-to-b from-light-gray/50 to-white">
+    <AnimatedSection className="py-10 sm:py-14 bg-gradient-to-b from-light-gray/50 to-white">
       <div className="container-main">
         <SectionHeader
-          title="Trusted by Industry Leaders"
-          subtitle="What our buyers and suppliers say about MFresh"
+          title="What our customers say"
           align="center"
         />
         {isLoading ? (
@@ -37,13 +36,17 @@ export function TestimonialsSection() {
             {testimonials.map((item, i) => (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
+                initial={{ y: 12 }}
+                whileInView={{ y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.08 }}
                 className="flex flex-col rounded-2xl border border-border bg-surface p-6 shadow-sm"
               >
-                <div className="mb-4 flex gap-0.5">
+                <div
+                  className="mb-4 flex gap-0.5"
+                  role="img"
+                  aria-label={`${item.rating} out of 5 stars`}
+                >
                   {Array.from({ length: item.rating }).map((_, j) => (
                     <Star
                       key={j}

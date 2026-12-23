@@ -1,17 +1,9 @@
 "use client";
 
-import { BadgeCheck, Globe, Lock, ShieldCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getHomepageSections } from "@/lib/api/content";
-import { TRUST_FEATURES } from "@/lib/demo-data";
+import { sectionIcon } from "@/components/home/section-icons";
 import { AnimatedSection } from "@/components/shared/animated-section";
-
-const iconMap = {
-  ShieldCheck,
-  Lock,
-  BadgeCheck,
-  Globe,
-} as const;
 
 export function TrustBar() {
   const { data: sections = [] } = useQuery({
@@ -19,10 +11,8 @@ export function TrustBar() {
     queryFn: getHomepageSections,
   });
 
-  const section = sections.find((s) => s.key === "trust_bar");
-  const items = section?.config?.items?.length
-    ? section.config.items
-    : TRUST_FEATURES;
+  const items =
+    sections.find((s) => s.key === "trust_bar")?.config?.items ?? [];
 
   if (!items.length) return null;
 
@@ -30,10 +20,9 @@ export function TrustBar() {
     <AnimatedSection>
       <section className="border-b border-border bg-gradient-to-r from-primary-muted/80 via-fresh-mint to-surface">
         <div className="container-main py-8 sm:py-10">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             {items.map((item) => {
-              const Icon =
-                iconMap[item.icon as keyof typeof iconMap] ?? ShieldCheck;
+              const Icon = sectionIcon(item.icon);
               return (
                 <div
                   key={item.title}
@@ -43,10 +32,10 @@ export function TrustBar() {
                     <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-dark-gray sm:text-sm">
+                    <p className="text-sm font-semibold text-dark-gray sm:text-base">
                       {item.title}
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted sm:text-xs">
+                    <p className="mt-0.5 text-sm leading-relaxed text-muted">
                       {item.description}
                     </p>
                   </div>

@@ -1,16 +1,12 @@
-import { Suspense } from "react";
-import { PageLoader } from "@/components/shared/page-loader";
-import SearchPageContent from "./search-content";
+import { redirect } from "next/navigation";
 
-export const metadata = {
-  title: "Search",
-  description: "Search products, categories, and suppliers on MFresh UAE.",
-};
+interface SearchPageProps {
+  searchParams: Promise<{ q?: string | string[] }>;
+}
 
-export default function SearchPage() {
-  return (
-    <Suspense fallback={<PageLoader />}>
-      <SearchPageContent />
-    </Suspense>
-  );
+/** Search results are the Products page, with its filters and sorting. */
+export default async function SearchPage({ searchParams }: SearchPageProps) {
+  const { q } = await searchParams;
+  const query = (Array.isArray(q) ? q[0] : q)?.trim();
+  redirect(query ? `/products?q=${encodeURIComponent(query)}` : "/products");
 }

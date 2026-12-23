@@ -4,8 +4,8 @@
   /* MFresh — seller green + logo navy (overridden at runtime by ThemeProvider) */
   --background: #ffffff;
   --foreground: #1c1d71;
-  --primary: #00a651;
-  --primary-dark: #008a43;
+  --primary: #007e3f;
+  --primary-dark: #006734;
   --primary-light: #33b873;
   --primary-muted: #e6f7ed;
   --secondary: #1c1d71;
@@ -155,6 +155,21 @@ body {
 
 .animate-accordion-up {
   animation: accordion-up 0.2s ease-out;
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up {
+    animation: none;
+  }
 }
 
 @keyframes fade-slide {

@@ -4,6 +4,8 @@ export type OrderKind = "BUYER_ORDER" | "SELLER_LISTING";
 
 export type OrderStatus =
   | "PLACED"
+  | "OPENED"
+  | "RECEIVED"
   | "NEW"
   | "CONTACTED"
   | "QUOTED"
@@ -23,30 +25,6 @@ export interface OrderItem {
   moqUnit: string;
   price: number;
   currency: string;
-}
-
-export interface CreateBuyerOrderItemInput {
-  /** Required: the server re-reads name, price, unit and MOQ from the catalogue. */
-  productId: string;
-  productSlug?: string;
-  productName: string;
-  productImage?: string;
-  quantity: number;
-  /** Ignored by the server (catalogue values are used). */
-  moqUnit?: string;
-  price?: number;
-  currency?: string;
-}
-
-export interface CreateBuyerOrderInput {
-  /** Client UUID so a retried submit cannot create a duplicate (journey F41). */
-  idempotencyKey?: string;
-  userName: string;
-  userEmail: string;
-  userPhone?: string;
-  userCompany?: string;
-  userCountry?: string;
-  items: CreateBuyerOrderItemInput[];
 }
 
 export interface CreateSellerListingInput {
@@ -71,9 +49,10 @@ export interface Order {
   orderNumber: string;
   kind: OrderKind;
   status: OrderStatus;
-  clerkUserId: string;
+  channel: "WEB" | "WHATSAPP";
+  clerkUserId: string | null;
   userName: string;
-  userEmail: string;
+  userEmail: string | null;
   userPhone?: string | null;
   userCompany?: string | null;
   userCountry?: string | null;
@@ -100,13 +79,6 @@ export interface OrderListParams extends ListParams {
 export interface ReviewOrderInput {
   status: "VERIFIED" | "REJECTED";
   remarks?: string;
-}
-
-export function createBuyerOrder(data: CreateBuyerOrderInput) {
-  return api<Order>("/orders/buyer", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
 }
 
 export function createSellerListing(data: CreateSellerListingInput) {

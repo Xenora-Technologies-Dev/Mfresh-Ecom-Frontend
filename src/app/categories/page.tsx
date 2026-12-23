@@ -1,5 +1,3 @@
-import { Suspense } from "react";
-import { PageLoader } from "@/components/shared/page-loader";
 import CategoriesPageContent from "./categories-content";
 
 export const metadata = {
@@ -9,8 +7,6 @@ export const metadata = {
 
 export default function CategoriesPage() {
   return (
-    <Suspense fallback={<PageLoader />}>
-      <CategoriesPageContent />
-    </Suspense>
+    <CategoriesPageContent />
   );
 }

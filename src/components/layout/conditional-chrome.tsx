@@ -5,7 +5,6 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { PromoMessageBar } from "@/components/layout/promo-message-bar";
 import { CountryWelcomeBanner } from "@/components/layout/country-welcome-banner";
-import { GetStartedModal } from "@/components/layout/get-started-modal";
 import { FloatingWidgets } from "@/components/layout/floating-widgets";
 import { NavigationCanvas } from "@/components/layout/navigation-canvas";
 
@@ -30,7 +29,6 @@ export function ConditionalChrome({ children }: { children: React.ReactNode }) {
       <PromoMessageBar />
       <Header />
       <CountryWelcomeBanner />
-      <GetStartedModal />
       <main className="flex flex-1 flex-col">
         <NavigationCanvas>{children}</NavigationCanvas>
       </main>

@@ -1,107 +1,61 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { getCountries } from "@/lib/api/countries";
-import {
-  getCountryMeta,
-  getDefaultCountriesWithFlags,
-} from "@/lib/countries";
+import { getProductFacets } from "@/lib/api/products";
 import { CountryFlagIcon } from "@/components/shared/country-flag-icon";
 import { AnimatedSection } from "@/components/shared/animated-section";
 import { SectionHeader } from "@/components/shared/section-header";
-import { SectionSlider } from "@/components/shared/section-slider";
-import { Skeleton } from "@/components/shared/skeletons";
-import type { Country } from "@/types";
+import { Button } from "@/components/ui/button";
 
-const COUNTRY_COLUMNS = { base: 2, sm: 5 } as const;
-const COUNTRY_ROWS = 2;
-const COUNTRY_GRID =
-  "grid min-h-[16.5rem] grid-cols-2 content-start gap-3 sm:min-h-[17.5rem] sm:grid-cols-5 sm:gap-4";
+/** Three rows of four on a computer */
+const SHOWN = 12;
 
-function CountryCard({ country }: { country: Country }) {
-  return (
-    <div
-      className="flex min-h-[7.5rem] flex-col items-center gap-1.5 rounded-xl border border-border bg-surface p-3 text-center shadow-sm sm:min-h-[8rem] sm:p-3.5"
-    >
-      <CountryFlagIcon country={country.name} size={44} />
-      <span className="text-xs font-semibold text-dark-gray sm:text-sm">
-        {country.name}
-      </span>
-    </div>
-  );
-}
-
-function mergeCountries(api: Country[]): Country[] {
-  const defaults = getDefaultCountriesWithFlags();
-  const byName = new Map<string, Country>();
-
-  for (const d of defaults) {
-    byName.set(d.name.toLowerCase(), {
-      id: `default-${d.code}`,
-      name: d.name,
-      code: d.code,
-      flag: d.flag,
-      supplierCount: 0,
-    });
-  }
-
-  for (const c of api) {
-    const key = c.name.toLowerCase();
-    const existing = byName.get(key);
-    byName.set(key, {
-      ...existing,
-      ...c,
-      flag: c.flag || existing?.flag || getCountryMeta(c.name).flag,
-      code: c.code || existing?.code || getCountryMeta(c.name).code,
-    });
-  }
-
-  return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
-}
-
+/** Countries that products actually come from, each linking to its products. */
 export function CountriesSection() {
-  const { data: apiCountries = [], isLoading } = useQuery({
-    queryKey: ["countries"],
-    queryFn: getCountries,
+  const [showAll, setShowAll] = useState(false);
+  const { data: facets } = useQuery({
+    queryKey: ["product-facets", {}],
+    queryFn: () => getProductFacets(),
+    staleTime: 10 * 60 * 1000,
   });
+  const countries = facets?.countries ?? [];
 
-  const countries = useMemo(
-    () => mergeCountries(apiCountries),
-    [apiCountries],
-  );
-
-  const title = `Source From ${countries.length}+ Countries`;
+  if (!countries.length) return null;
 
   return (
-    <AnimatedSection className="py-10 sm:py-14 fresh-section-alt">
+    <AnimatedSection className="fresh-section-alt py-10 sm:py-14">
       <div className="container-main">
         <SectionHeader
-          title={title}
-          subtitle="Global reach for wholesale food sourcing"
-          align="center"
+          title="Shop by country of origin"
+          subtitle="Choose a country to see what we source there"
         />
-        {isLoading && apiCountries.length === 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {Array.from({ length: COUNTRY_COLUMNS.base * COUNTRY_ROWS }).map(
-              (_, i) => (
-                <Skeleton key={i} className="h-28 rounded-2xl" />
-              ),
-            )}
+        <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+          {(showAll ? countries : countries.slice(0, SHOWN)).map((c) => (
+            <li key={c.name}>
+              <Link
+                href={`/products?country=${encodeURIComponent(c.name)}`}
+                className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-white px-4 transition-colors hover:border-primary"
+              >
+                <CountryFlagIcon country={c.name} size={30} />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-dark-gray">
+                  {c.name}
+                </span>
+                <span className="text-sm tabular-nums text-muted">
+                  {c.count}
+                  <span className="sr-only"> products</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {countries.length > SHOWN && (
+          <div className="mt-6 text-center">
+            <Button variant="outline" onClick={() => setShowAll(!showAll)}>
+              {showAll ? "Show fewer" : "Show all countries"}
+            </Button>
           </div>
-        ) : (
-          <SectionSlider
-            items={countries}
-            columns={COUNTRY_COLUMNS}
-            rows={COUNTRY_ROWS}
-            autoPlay
-            autoPlayIntervalMs={5000}
-            fillEmptySlots
-            gridClassName={COUNTRY_GRID}
-            renderItem={(country) => (
-              <CountryCard key={country.id} country={country} />
-            )}
-          />
         )}
       </div>
     </AnimatedSection>

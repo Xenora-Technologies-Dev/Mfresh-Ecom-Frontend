@@ -39,12 +39,8 @@ export function NavigationCanvas({ children }: { children: React.ReactNode }) {
       try {
         const url = new URL(href, window.location.origin);
         if (url.origin !== window.location.origin) return;
-        if (
-          url.pathname === window.location.pathname &&
-          url.search === window.location.search
-        ) {
-          return;
-        }
+        // Only a new path resets the loader; a filter link stays on the page
+        if (url.pathname === window.location.pathname) return;
         setNavigating(true);
       } catch {
         // ignore invalid hrefs

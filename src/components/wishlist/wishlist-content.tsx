@@ -7,11 +7,15 @@ import { Heart, Share, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useFavoritesStore } from "@/store/favorites-store";
 import { getProductsByIds } from "@/lib/api/products";
+import { ProductEnquiryActions } from "@/components/enquiry/product-enquiry-actions";
+import { CountryFlags } from "@/components/shared/country-flags";
+import { PriceTermBadge } from "@/components/shared/price-term-badge";
 import { PriceDisplay } from "@/components/shared/price-display";
 import { Button } from "@/components/ui/button";
 import { ShareWishlistModal } from "@/components/wishlist/share-wishlist-modal";
 import { shareWishlistExternally } from "@/lib/wishlist-share";
 import type { Product } from "@/types";
+import { PRICE_UNIT } from "@/lib/price-basis";
 import { cn } from "@/lib/utils";
 import { ErrorState } from "@/components/shared/error-state";
 
@@ -189,13 +193,14 @@ export function WishlistContent() {
                       </div>
 
                       <p className="mt-1 text-sm text-muted">
+                        <PriceTermBadge className="mr-1" />
                         {product.minPrice === product.maxPrice ? (
                           <>
                             <PriceDisplay
                               price={product.minPrice}
                               storedCurrency={product.currency}
                             />
-                            /{product.unit}
+                            /{PRICE_UNIT}
                           </>
                         ) : (
                           <>
@@ -208,13 +213,17 @@ export function WishlistContent() {
                               price={product.maxPrice}
                               storedCurrency={product.currency}
                             />
-                            /{product.unit}
+                            /{PRICE_UNIT}
                           </>
                         )}
                       </p>
 
                       {product.country && (
-                        <p className="mt-1 text-sm text-muted">{product.country}</p>
+                        <CountryFlags
+                          countries={product.country}
+                          size={16}
+                          className="mt-1 text-sm text-muted"
+                        />
                       )}
 
                       {unavailable && (
@@ -223,29 +232,7 @@ export function WishlistContent() {
                         </p>
                       )}
 
-                      <div className="mt-3">
-                        {unavailable ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled
-                            className="border-gray-200 text-muted"
-                          >
-                            Unavailable
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            asChild
-                            className="border-primary text-primary hover:bg-primary/5"
-                          >
-                            <Link href={`/products/${product.slug}`}>
-                              Add to cart
-                            </Link>
-                          </Button>
-                        )}
-                      </div>
+                      <ProductEnquiryActions product={product} className="mt-3" />
                     </div>
                   </div>
                 </article>

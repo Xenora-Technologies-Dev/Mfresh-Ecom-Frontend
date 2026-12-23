@@ -9,6 +9,13 @@ export async function getCategories(): Promise<Category[]> {
   return res.data.map(mapCategory);
 }
 
+/** Categories a buyer can open: the ones that have products. */
+export async function getBrowseCategories(): Promise<Category[]> {
+  return (await getCategories())
+    .filter((c) => c.productCount > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function getCategoryBySlug(slug: string): Promise<Category | null> {
   try {
     const raw = await api<Record<string, unknown>>(`/categories/slug/${slug}`);

@@ -32,64 +32,6 @@ export async function submitLead(payload: LeadPayload) {
   });
 }
 
-export async function submitQuickQuote(payload: {
-  firstName: string;
-  lastName: string;
-  companyName: string;
-  email: string;
-  dialCode: string;
-  phone: string;
-  quantity: number;
-  targetPrice?: number | null;
-  message?: string;
-  captchaToken?: string;
-  product: {
-    id: string;
-    name: string;
-    slug: string;
-    price: number;
-    currency: string;
-    moq: number;
-    moqUnit: string;
-    country: string;
-    image: string;
-    categoryName: string;
-  };
-}) {
-  return submitLead({
-    type: "quote",
-    contactName: `${payload.firstName} ${payload.lastName}`.trim(),
-    email: payload.email,
-    businessName: payload.companyName,
-    phone: `${payload.dialCode} ${payload.phone}`.trim(),
-    country: payload.product.country,
-    subject: `Quick Quote: ${payload.product.name}`,
-    businessType: "quote",
-    captchaToken: payload.captchaToken,
-    message: [
-      `Quick quote for ${payload.product.name}`,
-      `Quantity: ${payload.quantity} ${payload.product.moqUnit}`,
-      payload.targetPrice != null
-        ? `Target price: ${payload.targetPrice} ${payload.product.currency} / ${payload.product.moqUnit}`
-        : null,
-      payload.message?.trim() ? `Note: ${payload.message.trim()}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    details: {
-      kind: "quote",
-      firstName: payload.firstName,
-      lastName: payload.lastName,
-      dialCode: payload.dialCode,
-      phone: payload.phone,
-      quantity: payload.quantity,
-      targetPrice: payload.targetPrice ?? null,
-      note: payload.message ?? "",
-      product: payload.product,
-    },
-  });
-}
-
 export async function shareWishlist(payload: {
   contactName: string;
   email: string;

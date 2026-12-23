@@ -116,7 +116,7 @@ export function SectionSlider<T>({
               <div
                 key={pageIndex}
                 className={cn("w-full shrink-0", gridClassName)}
-                aria-hidden={pageIndex !== currentPage}
+                inert={pageIndex !== currentPage}
               >
                 {pageItems.map((item, i) =>
                   renderItem(item, pageIndex * itemsPerPage + i),

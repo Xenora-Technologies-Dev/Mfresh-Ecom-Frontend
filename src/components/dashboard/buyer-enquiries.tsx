@@ -20,6 +20,8 @@ export function formatDate(value: string): string {
 }
 
 export const STATUS_STYLES: Record<string, string> = {
+  OPENED: "bg-sky-50 text-sky-700",
+  RECEIVED: "bg-emerald-50 text-emerald-700",
   NEW: "bg-sky-50 text-sky-700",
   PLACED: "bg-sky-50 text-sky-700",
   CONTACTED: "bg-amber-50 text-amber-700",
@@ -31,6 +33,11 @@ export const STATUS_STYLES: Record<string, string> = {
   REJECTED: "bg-red-50 text-red-700",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  OPENED: "Opened in WhatsApp",
+  RECEIVED: "Received",
+};
+
 export function StatusPill({ status }: { status: string }) {
   return (
     <span
@@ -38,7 +45,7 @@ export function StatusPill({ status }: { status: string }) {
         STATUS_STYLES[status] ?? "bg-gray-100 text-gray-600"
       }`}
     >
-      {status.replace(/_/g, " ")}
+      {STATUS_LABELS[status] ?? status.replace(/_/g, " ")}
     </span>
   );
 }
@@ -81,7 +88,7 @@ export function useBuyerEnquiries() {
     id: order.id,
     source: "order",
     number: order.orderNumber,
-    kind: "Cart enquiry",
+    kind: order.channel === "WHATSAPP" ? "WhatsApp enquiry" : "Cart enquiry",
     status: order.status === "PLACED" ? "NEW" : order.status,
     summary: `${order.items?.length ?? 0} item(s)`,
     createdAt: order.createdAt,
@@ -139,7 +146,8 @@ export function BuyerEnquiriesTable({
         <div className="p-8 text-center text-sm text-muted">Loading enquiries…</div>
       ) : rows.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted">
-          You haven&apos;t sent any enquiries yet. Add products to your cart or use Quick Quote.
+          You haven&apos;t sent any enquiries yet. Choose a product and
+          enquire on WhatsApp.
         </div>
       ) : (
         <table className="w-full text-left text-sm" data-testid="enquiries-table">

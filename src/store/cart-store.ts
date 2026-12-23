@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { EMPTY_ENQUIRY_DETAILS, type EnquiryDetails } from "@/lib/whatsapp";
 
 export type CartItem = {
   productId: string;
@@ -12,25 +13,34 @@ export type CartItem = {
   price: number;
   currency: string;
   image?: string;
+  /** M Fresh product code, shown in the WhatsApp message */
+  code?: string;
   /** Product MOQ at the time it was added; the cart never goes below it. */
   minQuantity?: number;
 };
 
 interface CartState {
   items: CartItem[];
+  /** One product being enquired about on its own, without joining the list. */
+  direct: CartItem | null;
+  /** Optional contact details, remembered for the next enquiry. */
+  details: EnquiryDetails;
   drawerOpen: boolean;
-  lastOrderNumber: string | null;
   /** Clerk user id the persisted cart belongs to (null = guest). */
   ownerId: string | null;
-  /** Kept until a send succeeds so retries/double clicks don't duplicate (F41). */
+  /**
+   * Identifies one version of the enquiry. Reopening WhatsApp with nothing
+   * changed keeps the key, so it is logged once; any edit starts a new one.
+   */
   pendingKey: string | null;
   addItem: (item: CartItem) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clear: () => void;
+  setDetails: (details: Partial<EnquiryDetails>) => void;
   openDrawer: () => void;
+  openDirect: (item: CartItem) => void;
   closeDrawer: () => void;
-  setLastOrderNumber: (orderNumber: string | null) => void;
   getPendingKey: () => string;
   /** Called whenever the signed-in user changes (F17). */
   syncOwner: (userId: string | null) => void;
@@ -56,8 +66,9 @@ export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
+      direct: null,
+      details: EMPTY_ENQUIRY_DETAILS,
       drawerOpen: false,
-      lastOrderNumber: null,
       ownerId: null,
       pendingKey: null,
       addItem: (item) => {
@@ -85,19 +96,33 @@ export const useCartStore = create<CartState>()(
       },
       removeItem: (productId) =>
         set({ pendingKey: null, items: get().items.filter((i) => i.productId !== productId) }),
-      updateQuantity: (productId, quantity) =>
+      updateQuantity: (productId, quantity) => {
+        const withQuantity = (i: CartItem) => ({
+          ...i,
+          quantity: Math.max(minQuantityOf(i), Math.floor(quantity) || 0),
+        });
+        const { direct, items } = get();
+        if (direct) {
+          set({ pendingKey: null, direct: withQuantity(direct) });
+          return;
+        }
         set({
           pendingKey: null,
-          items: get().items.map((i) =>
-            i.productId === productId
-              ? { ...i, quantity: Math.max(minQuantityOf(i), Math.floor(quantity) || 0) }
-              : i,
-          ),
-        }),
+          items: items.map((i) => (i.productId === productId ? withQuantity(i) : i)),
+        });
+      },
       clear: () => set({ items: [], pendingKey: null }),
-      openDrawer: () => set({ drawerOpen: true }),
+      setDetails: (details) =>
+        set({ pendingKey: null, details: { ...get().details, ...details } }),
+      openDrawer: () =>
+        set(
+          get().direct
+            ? { drawerOpen: true, direct: null, pendingKey: null }
+            : { drawerOpen: true },
+        ),
+      openDirect: (item) =>
+        set({ drawerOpen: true, direct: item, pendingKey: null }),
       closeDrawer: () => set({ drawerOpen: false }),
-      setLastOrderNumber: (orderNumber) => set({ lastOrderNumber: orderNumber }),
       getPendingKey: () => {
         const current = get().pendingKey;
         if (current) return current;
@@ -114,7 +139,7 @@ export const useCartStore = create<CartState>()(
           return;
         }
         // Different user, or signed out: never leak the previous cart.
-        set({ ownerId: userId, items: [], pendingKey: null, drawerOpen: false, lastOrderNumber: null });
+        set({ ownerId: userId, items: [], pendingKey: null, direct: null, details: EMPTY_ENQUIRY_DETAILS, drawerOpen: false });
       },
     }),
     {
@@ -122,6 +147,7 @@ export const useCartStore = create<CartState>()(
       version: 2,
       partialize: (state) => ({
         items: state.items,
+        details: state.details,
         ownerId: state.ownerId,
         pendingKey: state.pendingKey,
       }),

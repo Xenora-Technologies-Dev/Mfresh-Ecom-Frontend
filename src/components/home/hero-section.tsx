@@ -2,16 +2,76 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getHeroBanners } from "@/lib/api/banners";
 import { useBoot } from "@/providers/boot-provider";
+import { Button } from "@/components/ui/button";
+import { getBrowseCategories } from "@/lib/api/categories";
 import { cn } from "@/lib/utils";
 
 const BANNER_SLIDE_MS = 5_500;
 
+const POPULAR_CATEGORIES = 5;
+
+function HeroIntro() {
+  const { data: categories = [] } = useQuery({
+    queryKey: ["browse-categories"],
+    queryFn: getBrowseCategories,
+    staleTime: 10 * 60 * 1000,
+  });
+  const popular = [...categories]
+    .sort((a, b) => b.productCount - a.productCount)
+    .slice(0, POPULAR_CATEGORIES);
+
+  return (
+    <div>
+      <h1 className="text-3xl font-bold leading-tight tracking-tight text-dark-gray sm:text-4xl xl:text-5xl">
+        Wholesale food, sourced worldwide
+      </h1>
+      <p className="mt-3 text-base leading-relaxed text-muted sm:text-lg">
+        Food products for importers, wholesalers and retailers. Tell us what you
+        need and we will send you a quote.
+      </p>
+      <Button size="lg" className="mt-5 w-full sm:w-auto" asChild>
+        <Link href="/products">Browse all products</Link>
+      </Button>
+      {popular.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          {popular.map((c) => (
+            <Link
+              key={c.id}
+              href={`/categories/${c.slug}`}
+              className="inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm font-semibold text-dark-gray transition-colors hover:border-primary hover:text-primary"
+            >
+              {c.name}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function HeroBanner() {
+  return (
+    <section className="border-b border-border bg-hero-gray">
+      <div className="container-main grid items-center gap-6 py-6 sm:py-10 lg:grid-cols-[5fr_7fr] lg:gap-10">
+        <HeroIntro />
+        <BannerCarousel />
+      </div>
+    </section>
+  );
+}
+
+/** Banners are 1920 x 800, so the frame keeps 12:5 and never crops their text. */
+const FRAME = "relative aspect-[12/5] w-full overflow-hidden rounded-2xl";
+
+const ARROW =
+  "flex h-10 w-10 items-center justify-center rounded-full border border-border bg-white text-secondary transition-colors hover:bg-secondary hover:text-white";
+
+function BannerCarousel() {
   const { markHeroReady } = useBoot();
   const { data: banners = [], isFetched, isError } = useQuery({
     queryKey: ["banners", "hero"],
@@ -68,44 +128,23 @@ export function HeroBanner() {
     return () => clearTimeout(timer);
   }, [bannerIndex, paused, banners.length]);
 
-  const goPrev = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (banners.length <= 1) return;
-      setBannerIndex((i) => (i - 1 + banners.length) % banners.length);
-    },
-    [banners.length],
-  );
+  const step = (by: number) =>
+    setBannerIndex((i) => (i + by + banners.length) % banners.length);
 
-  const goNext = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (banners.length <= 1) return;
-      setBannerIndex((i) => (i + 1) % banners.length);
-    },
-    [banners.length],
-  );
-
-  if (!heroReady) {
-    return (
-      <section
-        className="relative min-h-[min(58dvh,420px)] bg-hero-gray sm:min-h-[min(62dvh,520px)] md:min-h-[calc(100dvh-7.75rem)]"
-        aria-hidden
-      />
-    );
-  }
+  if (!heroReady) return <div className={cn(FRAME, "bg-white/60")} aria-hidden />;
+  if (!hasBanners) return null;
 
   return (
-    <section
-      className="relative min-h-[min(58dvh,420px)] overflow-hidden sm:min-h-[min(62dvh,520px)] md:min-h-[calc(100dvh-7.75rem)]"
+    <div
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      role="region"
       aria-roledescription="carousel"
-      aria-label="Homepage hero"
+      aria-label="Highlights"
     >
-      {hasBanners ? (
+      <div className={cn(FRAME, "bg-white shadow-md")}>
         <div className="absolute inset-0">
           {banners.map((s, i) => {
             const isActive = i === bannerIndex;
@@ -116,9 +155,9 @@ export function HeroBanner() {
                 src={src}
                 alt={s.ctaText || s.title || "Hero banner"}
                 fill
-                className="object-cover object-center"
+                className="object-contain"
                 priority={i === 0}
-                sizes="(max-width: 767px) 100vw, 100vw"
+                sizes="(max-width: 1023px) 100vw, 760px"
               />
             ) : (
               <div className="h-full w-full bg-hero-gray" />
@@ -148,58 +187,46 @@ export function HeroBanner() {
               </div>
             );
           })}
-
-          {banners.length > 1 && (
-            <>
-              <button
-                type="button"
-                aria-label="Previous banner"
-                onClick={goPrev}
-                className="absolute left-2 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white/95 text-dark-gray shadow-lg shadow-black/20 transition hover:scale-105 sm:left-4 sm:h-11 sm:w-11 md:left-5 md:h-12 md:w-12"
-              >
-                <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7" strokeWidth={2.5} />
-              </button>
-              <button
-                type="button"
-                aria-label="Next banner"
-                onClick={goNext}
-                className="absolute right-2 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white/95 text-dark-gray shadow-lg shadow-black/20 transition hover:scale-105 sm:right-4 sm:h-11 sm:w-11 md:right-5 md:h-12 md:w-12"
-              >
-                <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7" strokeWidth={2.5} />
-              </button>
-
-              <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-1.5 sm:bottom-5 sm:gap-2 md:bottom-8">
-                {banners.map((s, i) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-label={`Banner ${i + 1}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setBannerIndex(i);
-                    }}
-                    className={cn(
-                      "pointer-events-auto h-2 rounded-full border border-black/10 shadow-sm transition-all sm:h-2.5",
-                      i === bannerIndex
-                        ? "w-6 bg-white sm:w-8"
-                        : "w-2 bg-white/70 hover:bg-white sm:w-2.5",
-                    )}
-                  />
-                ))}
-              </div>
-            </>
-          )}
         </div>
-      ) : (
-        <div className="flex h-full min-h-[inherit] items-center justify-center bg-hero-gray px-4 text-center text-sm text-muted">
-          No banners available
+      </div>
+
+      {banners.length > 1 && (
+        <div className="mt-3 flex items-center justify-center gap-2">
+          <button
+            type="button"
+            aria-label="Previous banner"
+            onClick={() => step(-1)}
+            className={ARROW}
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          {banners.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Banner ${i + 1}`}
+              aria-current={i === bannerIndex}
+              onClick={() => setBannerIndex(i)}
+              className="flex h-10 items-center px-1"
+            >
+              <span
+                className={cn(
+                  "block h-2 rounded-full transition-all",
+                  i === bannerIndex ? "w-7 bg-secondary" : "w-2 bg-secondary/40",
+                )}
+              />
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-label="Next banner"
+            onClick={() => step(1)}
+            className={ARROW}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
         </div>
       )}
-    </section>
+    </div>
   );
-}
-
-export function BannerSlider() {
-  return null;
 }

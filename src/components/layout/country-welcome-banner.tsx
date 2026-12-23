@@ -86,7 +86,7 @@ export function CountryWelcomeBanner() {
         </div>
         <div className="px-6 py-5">
           <p className="text-sm leading-relaxed text-muted">{welcomeBlurb}</p>
-          <p className="mt-4 text-xs text-muted/80">
+          <p className="mt-4 text-xs text-muted">
             This message will close automatically.
           </p>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PRICE_TERM, PRICE_UNIT } from "@/lib/price-basis";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
@@ -28,7 +29,8 @@ function OrderDetail({ order }: { order: Order }) {
         <StatusPill status={order.status === "PLACED" ? "NEW" : order.status} />
       </div>
       <p className="text-sm text-muted">
-        Cart enquiry sent {formatDate(order.createdAt)} · last update{" "}
+        {order.channel === "WHATSAPP" ? "Opened in WhatsApp" : "Cart enquiry sent"}{" "}
+        {formatDate(order.createdAt)} · last update{" "}
         {formatDate(order.updatedAt)}
       </p>
       <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
@@ -56,7 +58,7 @@ function OrderDetail({ order }: { order: Order }) {
                   {item.quantity} {item.moqUnit}
                 </td>
                 <td className="px-4 py-3 text-muted">
-                  {money(item.price, item.currency)} / {item.moqUnit}
+                  {PRICE_TERM} {money(item.price, item.currency)} / {PRICE_UNIT}
                 </td>
               </tr>
             ))}

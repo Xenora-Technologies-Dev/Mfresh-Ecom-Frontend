@@ -46,29 +46,6 @@ export const CATEGORY_PILLARS = [
 /** Intentionally empty — never use demo hero images (avoids handshake flash) */
 export const HERO_SLIDES = [] as const;
 
-export const TRUST_FEATURES = [
-  {
-    title: "Verified Sellers",
-    description: "Every supplier undergoes strict verification",
-    icon: "ShieldCheck",
-  },
-  {
-    title: "Dedicated Support",
-    description: "Every enquiry handled by our sourcing team",
-    icon: "Lock",
-  },
-  {
-    title: "Quality Inspection",
-    description: "World-class inspection before shipment",
-    icon: "BadgeCheck",
-  },
-  {
-    title: "150+ Countries",
-    description: "Global trade with local expertise",
-    icon: "Globe",
-  },
-] as const;
-
 export function getDemoPopularProducts() {
   return allProducts.filter((p) => p.popular).slice(0, 8);
 }

@@ -117,8 +117,20 @@ export interface ProductFilters {
   popular?: boolean;
   featured?: boolean;
   isNew?: boolean;
+  brand?: string;
+  halal?: boolean;
+  sortBy?: "name" | "minPrice" | "createdAt" | "relevance";
+  sortOrder?: "asc" | "desc";
   page?: number;
   limit?: number;
+}
+
+export interface ProductFacets {
+  total: number;
+  categories: { id: string; name: string; slug: string; count: number }[];
+  countries: { name: string; count: number }[];
+  brands: { name: string; count: number }[];
+  halal: number;
 }
 
 export interface FAQ {
