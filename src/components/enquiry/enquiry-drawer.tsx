@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Check, ClipboardList, Copy, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PriceDisplay } from "@/components/shared/price-display";
 import { PriceTermBadge } from "@/components/shared/price-term-badge";
 import { WhatsAppIcon } from "@/components/shared/whatsapp-icon";
-import { WHATSAPP_BUTTON } from "@/components/enquiry/product-enquiry-actions";
+import { EnquiryCarton } from "@/components/enquiry/enquiry-carton";
+import { WHATSAPP_BUTTON, WHATSAPP_GLYPH } from "@/components/enquiry/product-enquiry-actions";
 import { QuantityStepper } from "@/components/enquiry/quantity-stepper";
 import { useWhatsApp } from "@/hooks/use-whatsapp";
 import { logWhatsAppEnquiry } from "@/lib/api/enquiries";
@@ -30,6 +31,8 @@ export function EnquiryDrawer() {
   const open = useCartStore((s) => s.drawerOpen);
   const close = useCartStore((s) => s.closeDrawer);
   const pathname = usePathname();
+  const reduceMotion = useReducedMotion();
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => close(), [pathname, close]);
 
@@ -40,16 +43,19 @@ export function EnquiryDrawer() {
     };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
+    const opener = document.activeElement;
+    panelRef.current?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, [open, close]);
 
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[130]">
+        <div className="fixed inset-0 z-[130] overflow-hidden [perspective:1600px]">
           <motion.button
             type="button"
             tabIndex={-1}
@@ -61,14 +67,18 @@ export function EnquiryDrawer() {
             onClick={close}
           />
           <motion.div
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "tween", duration: 0.25, ease: "easeOut" }}
+            ref={panelRef}
+            tabIndex={-1}
+            // Swings open from its right edge, like a container door
+            initial={reduceMotion ? { opacity: 0 } : { rotateY: 85, opacity: 0 }}
+            animate={reduceMotion ? { opacity: 1 } : { rotateY: 0, opacity: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { rotateY: 85, opacity: 0 }}
+            transition={{ type: "tween", duration: 0.35, ease: "easeOut" }}
+            style={{ transformOrigin: "right center" }}
             role="dialog"
             aria-modal
             aria-labelledby="enquiry-title"
-            className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-2xl"
+            className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-2xl outline-none"
           >
             <EnquiryPanel onClose={close} />
           </motion.div>
@@ -106,7 +116,7 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
         siteUrl: window.location.origin,
       })
     : "";
-  const href = number && message ? whatsappLink(number, message) : undefined;
+  const href = message ? whatsappLink(number, message) : undefined;
 
   // The link itself opens WhatsApp; the log must never delay or block it
   const onOpenWhatsApp = () => {
@@ -141,7 +151,7 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
         onClick={onOpenWhatsApp}
         data-testid="open-whatsapp"
       >
-        <WhatsAppIcon className="h-5 w-5" />
+        <WhatsAppIcon className={cn("h-5 w-5", WHATSAPP_GLYPH)} />
         {label}
       </a>
     </Button>
@@ -156,24 +166,24 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+      <div className="flex items-center gap-2 bg-secondary px-5 py-4 text-white">
         {step === "review" && !direct && (
           <button
             type="button"
             onClick={() => setStep("list")}
-            className="-ml-2 rounded-full p-2 text-muted hover:bg-light-gray"
+            className="-ml-2 rounded-full p-2 text-white hover:bg-white/15"
             aria-label="Back to enquiry list"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
         )}
-        <h2 id="enquiry-title" className="flex-1 text-lg font-bold text-dark-gray">
+        <h2 id="enquiry-title" className="flex-1 text-lg font-bold">
           {title}
         </h2>
         <button
           type="button"
           onClick={onClose}
-          className="-mr-2 rounded-full p-2 text-muted hover:bg-light-gray"
+          className="-mr-2 rounded-full p-2 text-white hover:bg-white/15"
           aria-label="Close"
         >
           <X className="h-5 w-5" />
@@ -182,7 +192,7 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
 
       {step === "list" && (
         <>
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className="flex-1 overflow-y-auto px-5 pb-4">
             {items.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                 <ClipboardList className="h-10 w-10 text-muted" />
@@ -195,7 +205,10 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
                 </Button>
               </div>
             ) : (
-              <ItemList items={items} removable />
+              <>
+                <EnquiryCarton items={items} className="-mx-5 mb-4" />
+                <ItemList items={items} removable />
+              </>
             )}
           </div>
           {items.length > 0 && (
@@ -204,22 +217,14 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
                 {items.length} product{items.length === 1 ? "" : "s"}. Guide prices are{" "}
                 {PRICE_TERM} per {PRICE_UNIT}. We confirm the total in your quote.
               </p>
-              {number ? (
-                <Button
-                  size="lg"
-                  className={cn("w-full px-4", WHATSAPP_BUTTON)}
-                  onClick={() => setStep("review")}
-                  data-testid="review-enquiry"
-                >
-                  Review enquiry
-                </Button>
-              ) : (
-                <Button asChild size="lg" variant="outline" className="w-full px-4">
-                  <Link href="/contact" onClick={onClose}>
-                    Contact us
-                  </Link>
-                </Button>
-              )}
+              <Button
+                size="lg"
+                className={cn("w-full px-4", WHATSAPP_BUTTON)}
+                onClick={() => setStep("review")}
+                data-testid="review-enquiry"
+              >
+                Review enquiry
+              </Button>
             </div>
           )}
         </>
@@ -227,7 +232,8 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
 
       {step === "review" && (
         <>
-          <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+          <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-4">
+            <EnquiryCarton items={items} className="-mx-5 mb-4" />
             {direct && <ItemList items={[direct]} />}
             <DetailsForm />
             <section>
@@ -244,7 +250,7 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
               </div>
             </section>
           </div>
-          <div className="space-y-2 border-t border-border px-5 py-4">
+          <div className="space-y-3 border-t border-border px-5 py-4">
             {openButton("Open WhatsApp")}
             <p className="text-center text-xs text-muted">
               WhatsApp opens with this message. Press send there to reach us.
@@ -254,7 +260,13 @@ function EnquiryPanel({ onClose }: { onClose: () => void }) {
       )}
 
       {step === "sent" && (
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-6">
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 pb-6">
+          <EnquiryCarton
+            items={items}
+            packed
+            label={pendingKey ? enquiryReference(pendingKey) : undefined}
+            className="-mx-5 mb-3 shrink-0"
+          />
           <p className="text-sm text-dark-gray">
             We receive your enquiry once you press send in WhatsApp. Our team replies
             there with your quote.

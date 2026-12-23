@@ -2,7 +2,6 @@
 
 import { ClipboardList, MessageSquareText, PackageSearch } from "lucide-react";
 import { AnimatedSection } from "@/components/shared/animated-section";
-import { useWhatsApp } from "@/hooks/use-whatsapp";
 
 const STEPS = [
   {
@@ -22,11 +21,7 @@ const STEPS = [
   },
 ];
 
-/** Only shown while WhatsApp enquiries are switched on in Admin. */
 export function HowEnquiryWorks() {
-  const { number } = useWhatsApp();
-  if (!number) return null;
-
   return (
     <AnimatedSection className="bg-secondary py-10 text-white sm:py-14">
       <div className="container-main">

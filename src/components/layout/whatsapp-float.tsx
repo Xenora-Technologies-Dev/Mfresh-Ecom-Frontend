@@ -8,10 +8,8 @@ import { cn } from "@/lib/utils";
 
 export function WhatsAppFloat() {
   const { number } = useWhatsApp();
-  // Product pages have an enquiry bar at the bottom on phones
-  const aboveBar = usePathname().startsWith("/products/");
-
-  if (!number) return null;
+  // On phones it would cover the products' own WhatsApp buttons
+  const onProducts = usePathname().startsWith("/products");
 
   return (
     <a
@@ -20,8 +18,8 @@ export function WhatsAppFloat() {
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"
       className={cn(
-        "fixed right-6 z-[90] flex h-14 w-14 items-center justify-center rounded-full bg-[#128C7E] text-white shadow-lg transition-transform hover:scale-105",
-        aboveBar ? "bottom-24 lg:bottom-6" : "bottom-6",
+        "fixed bottom-6 right-6 z-[90] flex h-14 w-14 items-center justify-center rounded-full bg-[#075E54] text-[#25D366] shadow-[0_4px_0_#03352F,0_10px_20px_-6px_rgba(0,0,0,0.45)] transition-all hover:bg-[#086B60] active:translate-y-[3px] active:shadow-[0_1px_0_#03352F]",
+        onProducts && "max-lg:hidden",
       )}
     >
       <WhatsAppIcon className="h-7 w-7" />

@@ -3,6 +3,9 @@ import { PRICE_TERM, PRICE_UNIT } from "@/lib/price-basis";
 export const DEFAULT_WHATSAPP_GREETING =
   "Hello M Fresh, I would like a quote for:";
 
+/** The WhatsApp number on mfresh.ae. Used until a number is set in Admin. */
+export const DEFAULT_WHATSAPP_NUMBER = "971509804839";
+
 export interface EnquiryDetails {
   name: string;
   company: string;

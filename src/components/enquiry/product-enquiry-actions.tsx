@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
-import { ClipboardList, Mail, Plus } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/shared/whatsapp-icon";
-import { useWhatsApp } from "@/hooks/use-whatsapp";
 import { parseProductSpecs } from "@/lib/product-specs";
 import { cn } from "@/lib/utils";
 import { useCartStore, type CartItem } from "@/store/cart-store";
 import type { Product } from "@/types";
 
-/** WhatsApp's dark green; white text on it has 7.7:1 contrast. */
+/** WhatsApp's dark green, as a raised key that goes down when pressed. */
 export const WHATSAPP_BUTTON =
-  "bg-[#075E54] text-white shadow-none hover:bg-[#054C44] hover:shadow-none";
+  "bg-[#075E54] text-white shadow-[0_4px_0] shadow-[#03352F] hover:bg-[#086B60] hover:shadow-[0_4px_0] hover:shadow-[#03352F] active:translate-y-[3px] active:shadow-[0_1px_0]";
+
+/** WhatsApp's bright green, for the icon on the dark button. */
+export const WHATSAPP_GLYPH = "text-[#25D366]";
 
 function toEnquiryItem(product: Product, quantity?: number): CartItem {
   const moq = Math.max(1, product.moq || 1);
@@ -35,7 +36,7 @@ interface ProductEnquiryActionsProps {
   product: Product;
   /** Defaults to the product's minimum order */
   quantity?: number;
-  /** "card": compact row; "page": full-width buttons; "bar": WhatsApp only */
+  /** "card": WhatsApp and a list button; "page": full-width buttons; "bar": WhatsApp only */
   variant?: "card" | "page" | "bar";
   className?: string;
 }
@@ -46,7 +47,6 @@ export function ProductEnquiryActions({
   variant = "card",
   className,
 }: ProductEnquiryActionsProps) {
-  const { number, isLoading } = useWhatsApp();
   const inList = useCartStore((s) =>
     s.items.some((i) => i.productId === product.id),
   );
@@ -69,25 +69,6 @@ export function ProductEnquiryActions({
     );
   }
 
-  // Enquiries are switched off or no number is set in Admin
-  if (!number && !isLoading) {
-    return (
-      <div className={className}>
-        <Button
-          asChild
-          variant="outline"
-          size={variant === "card" ? "sm" : "lg"}
-          className="w-full"
-        >
-          <Link href="/contact">
-            <Mail className="h-4 w-4" />
-            Contact us
-          </Link>
-        </Button>
-      </div>
-    );
-  }
-
   const enquire = () => openDirect(toEnquiryItem(product, quantity));
   const add = () => {
     addItem(toEnquiryItem(product, quantity));
@@ -98,34 +79,31 @@ export function ProductEnquiryActions({
 
   if (variant === "card") {
     return (
-      <div className={cn("flex gap-1.5", className)}>
+      <div className={cn("flex gap-2 pb-1", className)}>
+        <Button
+          size="sm"
+          className={cn("h-10 min-w-0 flex-1 gap-1.5 px-2 sm:text-sm", WHATSAPP_BUTTON)}
+          onClick={enquire}
+          aria-label={`Enquire about ${product.name} on WhatsApp`}
+          data-testid="card-whatsapp"
+        >
+          <WhatsAppIcon className={cn("h-5 w-5 shrink-0", WHATSAPP_GLYPH)} />
+          WhatsApp
+        </Button>
         <Button
           size="sm"
           variant="outline"
-          className="h-10 min-w-0 flex-1 gap-1 px-2 text-[#00702F] sm:text-sm"
+          className="h-10 w-10 shrink-0 px-0 text-[#00702F]"
           onClick={inList ? openDrawer : add}
           aria-label={
             inList
               ? `${product.name} is in your enquiry list. View list`
               : `Add ${product.name} to enquiry list`
           }
+          title={inList ? "View enquiry list" : "Add to enquiry list"}
           data-testid="add-to-enquiry"
         >
-          {inList ? (
-            <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <Plus className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span className="truncate">{inList ? "In your list" : "Add to list"}</span>
-        </Button>
-        <Button
-          size="sm"
-          className={cn("h-10 w-10 shrink-0 px-0", WHATSAPP_BUTTON)}
-          onClick={enquire}
-          aria-label={`Enquire about ${product.name} on WhatsApp`}
-          title="Enquire on WhatsApp"
-        >
-          <WhatsAppIcon className="h-5 w-5" />
+          {inList ? <ClipboardCheck className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
         </Button>
       </div>
     );
@@ -141,14 +119,14 @@ export function ProductEnquiryActions({
       onClick={enquire}
       data-testid={variant === "page" ? "enquire-whatsapp" : undefined}
     >
-      <WhatsAppIcon className="h-5 w-5" />
+      <WhatsAppIcon className={cn("h-5 w-5", WHATSAPP_GLYPH)} />
       Enquire on WhatsApp
     </Button>
   );
   if (variant === "bar") return whatsapp;
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("flex flex-col gap-3", className)}>
       {whatsapp}
       <Button
         size="lg"

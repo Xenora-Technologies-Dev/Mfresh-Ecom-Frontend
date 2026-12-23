@@ -14,6 +14,7 @@ import { useFavoritesStore } from "@/store/favorites-store";
 import type { Product } from "@/types";
 import { isHalal, parseProductSpecs } from "@/lib/product-specs";
 import { PRICE_UNIT } from "@/lib/price-basis";
+import { tiltHandlers } from "@/lib/tilt";
 import { cn } from "@/lib/utils";
 
 interface ProductCardProps {
@@ -34,7 +35,10 @@ export function ProductCard({
   const favorited = isFavorite(product.id);
 
   const body = (
-    <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm transition-all duration-300 group-hover:-translate-y-0.5 group-hover:border-primary-light/25 group-hover:shadow-md group-hover:shadow-primary/5">
+    <div
+      {...tiltHandlers}
+      className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:border-primary-light/25 group-hover:shadow-lg group-hover:shadow-primary/10"
+    >
       <Link href={`/products/${product.slug}`} className="flex flex-1 flex-col">
         <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-primary-muted/40">
           {product.comingSoon || !product.image ? (
